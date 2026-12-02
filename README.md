@@ -241,6 +241,22 @@ CI runs it on Linux and Windows with SDK 8, 9 and 10.
   `System.*` packages often disappear from the graph, and from the
   vulnerability list, after upgrading the target framework. That is expected.
 
+## Alternatives
+
+Other tools answer the same question in different ways:
+
+| Tool | How it compares |
+|------|-----------------|
+| `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
+| Visual Studio NuGet Package Manager | Shows which top-level packages bring in a transitive package. Interactive, one project at a time. |
+| [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
+| [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
+| Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |
+
+dotnet-vulncheck reuses the .NET SDK's own vulnerability list, so its findings
+match NuGet Audit and the restore warnings. It needs no account, token, or
+.NET runtime of its own, and covers every finding in a solution in one run.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
