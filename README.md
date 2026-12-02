@@ -46,6 +46,9 @@ dotnet-vulncheck
 It is a plain executable, not a NuGet tool package, so `dotnet tool install`
 is not needed.
 
+`dotnet vulncheck --version` shows the installed version. To update, run the
+`go install` command again.
+
 ### Requirements
 
 - .NET SDK 8.0 or later.
@@ -82,6 +85,7 @@ dotnet vulncheck --no-restore --source https://api.nuget.org/v3/index.json
 | `--source <url>` | from NuGet.config | Package source for the vulnerability lookup. Repeatable. |
 | `--max-paths <int>` | `5` | Dependency paths kept per direct dependency, shortest first. `0` keeps all. |
 | `--timeout <duration>` | none | Stop after this duration, e.g. `10m`. |
+| `--version` | | Show the tool version and exit. |
 
 Options can come before or after the path, and single-dash forms
 (`-fail-on`) work too.

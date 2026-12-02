@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -37,6 +38,7 @@ type options struct {
 	maxPaths    int
 	failOn      severity
 	timeout     time.Duration
+	version     bool
 }
 
 func main() {
@@ -55,6 +57,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case err != nil:
 		fmt.Fprintln(stderr, "error:", err)
 		return exitError
+	}
+	if opts.version {
+		fmt.Fprintln(stdout, version())
+		return exitOK
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -108,6 +114,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.IntVar(&opts.maxPaths, "max-paths", 5, "maximum dependency paths shown per top-level dependency, shortest first; 0 shows all")
 	fs.StringVar(&failOn, "fail-on", "none", "exit with code 1 if a vulnerability of this `severity` or higher is found: none, low, moderate, high, critical")
 	fs.DurationVar(&opts.timeout, "timeout", 0, "stop after this `duration`, e.g. 10m; 0 means no limit")
+	fs.BoolVar(&opts.version, "version", false, "show the tool version and exit")
 	fs.Usage = func() { printUsage(fs) }
 
 	// Like dotnet commands, the path may come before or after the options.
@@ -124,6 +131,9 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 		}
 		paths = append(paths, fs.Arg(0))
 		args = fs.Args()[1:]
+	}
+	if opts.version {
+		return opts, nil
 	}
 	switch len(paths) {
 	case 0:
@@ -167,6 +177,15 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 		}
 	}
 	return opts, nil
+}
+
+// version returns the version recorded in the binary by "go install ...@vX.Y.Z",
+// or by "go build" in a tagged git checkout.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "unknown (development build)"
 }
 
 // onlySolution returns the directory's solution file when there is exactly one.
