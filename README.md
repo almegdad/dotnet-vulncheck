@@ -1,5 +1,7 @@
 # dotnet-vulncheck
 
+[![CI](https://github.com/almegdad/dotnet-vulncheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/almegdad/dotnet-vulncheck/actions/workflows/ci.yml)
+
 Finds vulnerable NuGet packages in a .NET solution and, for every vulnerable
 **transitive** package, tells you **which of your direct dependencies brings it
 in** and the dependency paths down to it.
@@ -24,16 +26,22 @@ first, answers the second for every finding, and writes one JSON report.
 
 ## Install
 
+Download the archive for your platform from the
+[latest release](https://github.com/almegdad/dotnet-vulncheck/releases/latest)
+(Windows, Linux, macOS; x64 and arm64), extract it, and put
+`dotnet-vulncheck` (`dotnet-vulncheck.exe` on Windows) in a folder on your
+`PATH`. `checksums.txt` in the release has the SHA-256 of each archive.
+
+The binaries are not code-signed. If macOS blocks the downloaded file, run
+`xattr -d com.apple.quarantine dotnet-vulncheck`.
+
+With Go installed, you can instead run:
+
 ```shell
 go install github.com/almegdad/dotnet-vulncheck@latest
 ```
 
-Or build it and put `dotnet-vulncheck` (`dotnet-vulncheck.exe` on Windows) in
-a folder on your `PATH`:
-
-```shell
-go build .
-```
+or build from source with `go build .`.
 
 The .NET CLI runs any `dotnet-<name>` executable on `PATH` as `dotnet <name>`,
 so both of these work:
@@ -46,8 +54,8 @@ dotnet-vulncheck
 It is a plain executable, not a NuGet tool package, so `dotnet tool install`
 is not needed.
 
-`dotnet vulncheck --version` shows the installed version. To update, run the
-`go install` command again.
+`dotnet vulncheck --version` shows the installed version. To update, download
+the new release or run the `go install` command again.
 
 ### Requirements
 

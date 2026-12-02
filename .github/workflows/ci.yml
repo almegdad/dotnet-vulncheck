@@ -45,3 +45,49 @@ jobs:
       - name: End-to-end
         shell: pwsh
         run: ./testdata/e2e.ps1 -Tool ./dotnet-vulncheck
+
+  # On a version tag, after all tests pass: build every platform and publish a GitHub release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # go build reads the version from the git tag
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist"
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}" arch="${target#*/}"
+            name="dotnet-vulncheck_${version}_${os}_${arch}"
+            exe=dotnet-vulncheck; [ "$os" = windows ] && exe=dotnet-vulncheck.exe
+            dir="$RUNNER_TEMP/$name" # outside the checkout, so the build is not marked +dirty
+            mkdir "$dir"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$dir/$exe" .
+            cp LICENSE README.md "$dir/"
+            if [ "$os" = windows ]; then
+              (cd "$dir" && zip -q "$dist/$name.zip" "$exe" LICENSE README.md)
+            else
+              tar -czf "$dist/$name.tar.gz" -C "$dir" "$exe" LICENSE README.md
+            fi
+          done
+          (cd "$dist" && sha256sum * > checksums.txt)
+
+          got=$("$RUNNER_TEMP/dotnet-vulncheck_${version}_linux_amd64/dotnet-vulncheck" --version)
+          [ "$got" = "$version" ] || { echo "--version printed '$got', want '$version'"; exit 1; }
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
