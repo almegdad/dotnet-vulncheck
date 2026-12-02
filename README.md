@@ -241,6 +241,15 @@ CI runs it on Linux and Windows with SDK 8, 9 and 10.
   `System.*` packages often disappear from the graph, and from the
   vulnerability list, after upgrading the target framework. That is expected.
 
+## Background
+
+The first version was a tool I wrote by hand to clear a security scanner's
+report, which listed vulnerable transitive packages without saying which
+dependency to upgrade. I used it on real projects and to report fixes upstream,
+for example
+[microsoft/ApplicationInsights-Kubernetes#365](https://github.com/microsoft/ApplicationInsights-Kubernetes/issues/365).
+This version is a rewrite of that tool, built with the help of GitHub Copilot.
+
 ## Alternatives
 
 Other tools answer the same question in different ways:
