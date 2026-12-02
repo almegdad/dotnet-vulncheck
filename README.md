@@ -128,15 +128,16 @@ either:
 GitHub Actions:
 
 ```yaml
-- uses: actions/setup-dotnet@v4
+- uses: actions/setup-dotnet@v6
   with:
     dotnet-version: 10.0.x
-- uses: actions/setup-go@v5
+- uses: actions/setup-go@v7
   with:
     go-version: stable
+    cache: false
 - run: go install github.com/almegdad/dotnet-vulncheck@latest
 - run: dotnet vulncheck --output vulns.json --fail-on high
-- uses: actions/upload-artifact@v4
+- uses: actions/upload-artifact@v7
   if: always()
   with:
     name: vulnerabilities
