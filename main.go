@@ -149,8 +149,14 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	if opts.input, err = filepath.Abs(opts.input); err != nil {
 		return opts, err
 	}
-	if _, err := os.Stat(opts.input); err != nil {
+	info, err := os.Stat(opts.input)
+	if err != nil {
 		return opts, fmt.Errorf("input %s does not exist", opts.input)
+	}
+	if info.IsDir() {
+		if sln, ok := onlySolution(opts.input); ok {
+			opts.input = sln
+		}
 	}
 	if opts.nugetConfig != "" {
 		if opts.nugetConfig, err = filepath.Abs(opts.nugetConfig); err != nil {
@@ -163,6 +169,28 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	return opts, nil
 }
 
+// onlySolution returns the directory's solution file when there is exactly one.
+// dotnet itself refuses a directory that also holds a project file, which is
+// common at repository roots (for example a build project next to the solution).
+// Any other layout is left for dotnet to resolve or report.
+func onlySolution(dir string) (string, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	var found []string
+	for _, e := range entries {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if !e.IsDir() && (ext == ".sln" || ext == ".slnx") {
+			found = append(found, filepath.Join(dir, e.Name()))
+		}
+	}
+	if len(found) != 1 {
+		return "", false
+	}
+	return found[0], true
+}
+
 // printUsage prints help in the style of the dotnet CLI, which the tool is usually run through.
 func printUsage(fs *flag.FlagSet) {
 	out := fs.Output()
@@ -171,7 +199,8 @@ func printUsage(fs *flag.FlagSet) {
 	fmt.Fprintln(out, "the direct dependency that brings it in and the paths down to it.")
 	fmt.Fprintln(out, "\nArguments:")
 	fmt.Fprintln(out, "  <PROJECT | SOLUTION | DIRECTORY>")
-	fmt.Fprintln(out, "      project or solution file, or a directory that contains one (default: current directory)")
+	fmt.Fprintln(out, "      project or solution file, or a directory that contains one (default: current directory);")
+	fmt.Fprintln(out, "      a directory with exactly one solution file uses that solution")
 	fmt.Fprintln(out, "\nOptions:")
 	fs.VisitAll(func(f *flag.Flag) {
 		name, usage := flag.UnquoteUsage(f)

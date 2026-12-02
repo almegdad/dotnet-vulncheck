@@ -7,12 +7,19 @@ import (
 	"testing"
 )
 
+func writeFiles(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestParseOptionsPath(t *testing.T) {
 	dir := t.TempDir()
+	writeFiles(t, dir, "App.sln", "Build.csproj")
 	sln := filepath.Join(dir, "App.sln")
-	if err := os.WriteFile(sln, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	t.Chdir(dir)
 
 	tests := []struct {
@@ -20,10 +27,11 @@ func TestParseOptionsPath(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "no path uses the current directory", args: nil, want: dir},
-		{name: "options only", args: []string{"--fail-on", "high"}, want: dir},
+		{name: "no path uses the solution in the current directory", args: nil, want: sln},
+		{name: "options only", args: []string{"--fail-on", "high"}, want: sln},
 		{name: "path before options", args: []string{"App.sln", "--fail-on", "high"}, want: sln},
 		{name: "path after options", args: []string{"--no-restore", sln}, want: sln},
+		{name: "project file", args: []string{"Build.csproj"}, want: filepath.Join(dir, "Build.csproj")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -43,5 +51,25 @@ func TestParseOptionsPath(t *testing.T) {
 	}
 	if _, err := parseOptions([]string{"App.sln", "Other.sln"}, io.Discard); err == nil {
 		t.Error("two paths should be rejected")
+	}
+}
+
+func TestDirectoryWithoutSingleSolutionIsLeftToDotnet(t *testing.T) {
+	for name, files := range map[string][]string{
+		"project only":    {"App.csproj"},
+		"two solutions":   {"A.sln", "B.slnx"},
+		"no project file": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFiles(t, dir, files...)
+			opts, err := parseOptions([]string{dir}, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if opts.input != dir {
+				t.Errorf("input = %q, want the directory %q", opts.input, dir)
+			}
+		})
 	}
 }

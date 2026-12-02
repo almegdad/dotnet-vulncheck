@@ -50,7 +50,9 @@ is not needed.
 
 - .NET SDK 8.0 or later.
 - The SDK selected by the repository's `global.json` is used, the same one its
-  own builds use.
+  own builds use. If that SDK is not installed, `dotnet vulncheck` fails
+  before the tool starts, because the dotnet host resolves the SDK first;
+  `dotnet-vulncheck` then reports the same error with exit code 2.
 - Go 1.24 or later to build. No third-party Go modules.
 
 ## Usage
@@ -60,7 +62,9 @@ dotnet vulncheck [<PROJECT | SOLUTION | DIRECTORY>] [options]
 ```
 
 Like other dotnet commands, it uses the solution or project in the current
-directory when no path is given.
+directory when no path is given. A directory with exactly one solution file
+uses that solution, even if a project file sits next to it (dotnet itself
+refuses that layout).
 
 ```shell
 dotnet vulncheck
