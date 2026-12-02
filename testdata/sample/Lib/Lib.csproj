@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net8.0</TargetFramework>
+	<!-- Keep the old System.* packages in the graph on newer SDKs. -->
+	<RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+	<!-- The vulnerable packages are intentional; don't fail the restore on them. -->
+	<NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<!-- Brings in System.Net.Http 4.3.0 and System.Text.RegularExpressions 4.3.0 (High). -->
+	<PackageReference Include="NETStandard.Library" Version="1.6.1" />
+  </ItemGroup>
+
+</Project>

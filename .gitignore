@@ -5,3 +5,8 @@
 /dist/
 .idea/
 .vscode/
+
+# restore output of the test sample
+testdata/**/obj/
+testdata/**/bin/
+testdata/**/global.json

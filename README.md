@@ -191,15 +191,42 @@ In `project.assets.json`, the versions a package lists for its dependencies are
 the *requested minimums*, not what was resolved. Edges are linked by package
 name to the single version NuGet resolved for that framework.
 
+## Code layout
+
+One package, one binary. The flow is `main → scan → dotnet / assets → graph → report`.
+
+| File | What it does |
+|------|--------------|
+| `main.go` | Command-line options, help text, input resolution, exit codes. |
+| `scan.go` | The scan flow: SDK check, restore, vulnerable list, per-project annotation. |
+| `dotnet.go` | Runs `dotnet` commands and parses the SDK version and the vulnerable list. |
+| `assets.go` | Reads `project.assets.json`. |
+| `graph.go` | Builds the resolved dependency graph and finds the paths. |
+| `report.go` | JSON report types and severity handling. |
+| `summary.go` | The human-readable summary written to stderr. |
+
+Each file has a matching `_test.go`.
+
+## Testing
+
+```sh
+go test ./...                                   # unit tests, no .NET SDK needed
+go build -o dotnet-vulncheck .
+pwsh testdata/e2e.ps1 -Tool ./dotnet-vulncheck  # end-to-end, needs a .NET SDK
+```
+
+The end-to-end test scans `testdata/sample`, a solution with a project
+reference and a known vulnerable transitive package, and checks the report.
+CI runs it on Linux and Windows with SDK 8, 9 and 10.
+
 ## Limitations
 
 - Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
   has the same packages for this purpose.
-- The SDK 8 and 9 command form is covered by unit tests; end-to-end runs were
-  done with SDK 11.
 - .NET 10 and later prune packages the framework already provides, so old
   `System.*` packages often disappear from the graph, and from the
   vulnerability list, after upgrading the target framework. That is expected.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

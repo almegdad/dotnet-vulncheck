@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net8.0</TargetFramework>
+	<RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+	<NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<ProjectReference Include="..\Lib\Lib.csproj" />
+  </ItemGroup>
+
+</Project>
