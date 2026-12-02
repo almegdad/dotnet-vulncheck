@@ -205,9 +205,8 @@ One package, one binary. The flow is `main → scan → dotnet / assets → grap
 | `report.go` | JSON report types and severity handling. |
 | `summary.go` | The human-readable summary written to stderr. |
 
-Unit tests are in `main_test.go`, `dotnet_test.go`, `graph_test.go` and
-`scan_test.go`; `scan_test.go` also covers `assets.go` and `report.go`.
-`summary.go` only formats text and has no unit tests.
+Each file has a matching `_test.go`. The shared test fixtures (a sample
+`dotnet list` output and `project.assets.json`) are in `scan_test.go`.
 
 ## Testing
 

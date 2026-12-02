@@ -5,9 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 )
+
+// The fixtures below are shared by the scan, assets, report and summary tests.
 
 // listOutput is shaped like "dotnet list package --vulnerable --include-transitive --format json".
 const listOutput = `{
@@ -136,53 +137,5 @@ func TestAnnotateReportsUnknownFrameworkAndContinues(t *testing.T) {
 	}
 	if project.Frameworks[1].TransitivePackages[0].TopLevelDependency == nil {
 		t.Error("frameworks after the failing one must still be annotated")
-	}
-}
-
-func TestReportKeepsDotnetFieldsAndAddsPaths(t *testing.T) {
-	report, assets := loadFixtures(t)
-	if err := annotate(&report.Projects[0], assets, 5, func(string, ...any) {}); err != nil {
-		t.Fatal(err)
-	}
-
-	var out strings.Builder
-	if err := writeReport(report, "", &out); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`"requestedVersion": "1.0.0"`,
-		`"advisoryurl": "https://example/1"`, // vulnerabilities of top-level packages are kept
-		`"topLevelDependency": [`,
-		`"dependencyGraph": [`,
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("report is missing %s", want)
-		}
-	}
-}
-
-func TestSeverity(t *testing.T) {
-	report, _ := loadFixtures(t)
-	if got := report.highestSeverity(); got != severityHigh {
-		t.Errorf("highestSeverity = %v, want High", got)
-	}
-	if got := severityOf("Something-New"); got != severityCritical {
-		t.Errorf("unknown severity = %v, want Critical (fail closed)", got)
-	}
-	if _, ok := parseSeverity("severe"); ok {
-		t.Error("parseSeverity accepted an invalid value")
-	}
-	if got, ok := parseSeverity(" HIGH "); !ok || got != severityHigh {
-		t.Errorf("parseSeverity(HIGH) = %v, %v", got, ok)
-	}
-}
-
-func TestHasVulnerableTransitivePackages(t *testing.T) {
-	report, _ := loadFixtures(t)
-	if !report.Projects[0].hasVulnerableTransitivePackages() {
-		t.Error("App should have vulnerable transitive packages")
-	}
-	if report.Projects[1].hasVulnerableTransitivePackages() {
-		t.Error("Clean should not have vulnerable transitive packages")
 	}
 }
