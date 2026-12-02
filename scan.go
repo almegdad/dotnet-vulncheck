@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// scan restores the input, lists vulnerable packages with the .NET SDK, and adds
+// dependency paths to every vulnerable transitive package.
+//
+// It returns a nil report only when nothing could be scanned. A project whose
+// paths cannot be computed is marked with an error in the report, the other
+// projects are still processed, and all such failures are returned together.
+func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report, error) {
+	cli, err := newDotnet(ctx, workingDir(opts.input))
+	if err != nil {
+		return nil, err
+	}
+	logf("using .NET SDK %s", cli.sdk)
+
+	if !opts.noRestore {
+		logf("restoring %s", opts.input)
+		if err := cli.restore(ctx, opts.input, opts.nugetConfig); err != nil {
+			return nil, err
+		}
+	}
+
+	logf("listing vulnerable packages")
+	report, err := cli.listVulnerable(ctx, opts.input, opts.nugetConfig, opts.sources)
+	if err != nil {
+		return nil, err
+	}
+
+	var errs []error
+	for i := range report.Projects {
+		project := &report.Projects[i]
+		if !project.hasVulnerableTransitivePackages() {
+			continue
+		}
+
+		assets, err := readAssets(cli.projectAssetsFile(ctx, project.Path))
+		if err != nil {
+			project.Error = err.Error()
+			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
+			continue
+		}
+
+		if err := annotate(project, assets, opts.maxPaths, logf); err != nil {
+			project.Error = err.Error()
+			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
+		}
+	}
+	return report, errors.Join(errs...)
+}
+
+// annotate fills TopLevelDependency and DependencyGraph for the vulnerable
+// transitive packages of one project, using that project's assets file.
+func annotate(project *Project, assets *assetsFile, maxPaths int, logf func(string, ...any)) error {
+	var errs []error
+	for i := range project.Frameworks {
+		framework := &project.Frameworks[i]
+		g, err := assets.graph(project.Path, framework.Framework)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		for j := range framework.TransitivePackages {
+			pkg := &framework.TransitivePackages[j]
+			if len(pkg.Vulnerabilities) == 0 {
+				continue
+			}
+
+			node, ok := g.node(pkg.ID)
+			if !ok {
+				logf("warning: %s [%s]: %s is not in project.assets.json; restore may be out of date", project.Path, framework.Framework, pkg.ID)
+				continue
+			}
+			if !strings.EqualFold(node, pkg.ID+"/"+pkg.ResolvedVersion) {
+				logf("warning: %s [%s]: project.assets.json has %s, dotnet reported %s; restore may be out of date", project.Path, framework.Framework, node, pkg.ResolvedVersion)
+			}
+
+			pkg.TopLevelDependency = g.topLevelDependencies(node)
+			pkg.DependencyGraph = g.pathsTo(node, maxPaths)
+		}
+	}
+	return errors.Join(errs...)
+}

@@ -1,0 +1,100 @@
+package main
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const testRoot = "App.csproj"
+
+func joinPaths(paths [][]string) []string {
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, strings.Join(p, " > "))
+	}
+	return out
+}
+
+// diamond: A and B are direct; both need C but request older versions than the
+// resolved C/1.5.0 (B with different casing); B also depends on A.
+func diamondGraph() *graph {
+	libraries := map[string]assetsLibrary{
+		"A/1.0.0": {Type: "package", Dependencies: map[string]string{"C": "1.0.0"}},
+		"B/2.0.0": {Type: "package", Dependencies: map[string]string{"c": "1.2.0", "A": "0.9.0"}},
+		"C/1.5.0": {Type: "package"},
+	}
+	return newGraph(testRoot, libraries, []string{"A >= 1.0.0", "B >= 2.0.0"})
+}
+
+func TestGraphLinksToResolvedVersions(t *testing.T) {
+	g := diamondGraph()
+
+	got := joinPaths(g.pathsTo("C/1.5.0", 0))
+	want := []string{
+		"A/1.0.0 > C/1.5.0",
+		"B/2.0.0 > C/1.5.0",
+		"B/2.0.0 > A/1.0.0 > C/1.5.0",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("paths:\n got %q\nwant %q", got, want)
+	}
+
+	if got, want := g.topLevelDependencies("C/1.5.0"), []string{"A/1.0.0", "B/2.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("top-level dependencies: got %v, want %v", got, want)
+	}
+	if slices.Contains(g.children[testRoot], "C/1.5.0") {
+		t.Error("transitive package C must not be connected to the root")
+	}
+}
+
+func TestGraphMaxPathsIsPerTopLevelDependencyAndShortestFirst(t *testing.T) {
+	g := diamondGraph()
+
+	got := joinPaths(g.pathsTo("C/1.5.0", 1))
+	want := []string{"A/1.0.0 > C/1.5.0", "B/2.0.0 > C/1.5.0"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("paths:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestGraphNodeLookupIsCaseInsensitive(t *testing.T) {
+	g := diamondGraph()
+	if node, ok := g.node("c"); !ok || node != "C/1.5.0" {
+		t.Errorf("node(c) = %q, %v; want C/1.5.0, true", node, ok)
+	}
+	if _, ok := g.node("missing"); ok {
+		t.Error("node(missing) should not be found")
+	}
+}
+
+func TestGraphIgnoresUnrelatedBranchesAndSurvivesCycles(t *testing.T) {
+	libraries := map[string]assetsLibrary{
+		"A/1.0.0": {Dependencies: map[string]string{"B": "1.0.0"}},
+		"B/1.0.0": {Dependencies: map[string]string{"A": "1.0.0", "V": "1.0.0"}}, // cycle A <-> B
+		"X/1.0.0": {Dependencies: map[string]string{"Y": "1.0.0"}},
+		"Y/1.0.0": {},
+		"V/1.0.0": {},
+	}
+	g := newGraph(testRoot, libraries, []string{"A >= 1.0.0", "X >= 1.0.0"})
+
+	if got, want := joinPaths(g.pathsTo("V/1.0.0", 0)), []string{"A/1.0.0 > B/1.0.0 > V/1.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("paths: got %q, want %q", got, want)
+	}
+	if got, want := g.topLevelDependencies("V/1.0.0"), []string{"A/1.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("top-level dependencies: got %v, want %v", got, want)
+	}
+}
+
+func TestGraphPathsThroughProjectReference(t *testing.T) {
+	libraries := map[string]assetsLibrary{
+		"Lib/1.0.0":     {Type: "project", Dependencies: map[string]string{"Old.Pkg": "1.0.0"}},
+		"Old.Pkg/1.0.0": {Type: "package"},
+	}
+	g := newGraph(testRoot, libraries, []string{"Lib >= 1.0.0"})
+
+	if got, want := joinPaths(g.pathsTo("Old.Pkg/1.0.0", 0)), []string{"Lib/1.0.0 > Old.Pkg/1.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("paths: got %q, want %q", got, want)
+	}
+}

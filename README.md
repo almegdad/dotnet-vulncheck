@@ -1,0 +1,201 @@
+# dotnet-vulncheck
+
+Finds vulnerable NuGet packages in a .NET solution and, for every vulnerable
+**transitive** package, tells you **which of your direct dependencies brings it
+in** and the dependency paths down to it.
+
+```text
+> dotnet vulncheck
+
+3 vulnerable package(s):
+  MyApp.csproj [net10.0]
+    AutoMapper 16.1.1 (High): direct dependency
+    Microsoft.Build 17.8.3 (High): brought in by Microsoft.VisualStudio.Web.CodeGeneration.Design/8.0.3
+    MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
+```
+
+The package after "brought in by" is the one to upgrade, remove, or report
+upstream.
+
+`dotnet package list --vulnerable --include-transitive` tells you *what* is
+vulnerable but not *why* it is in your graph. `dotnet nuget why` answers the
+why, but for one package at a time and as text only. dotnet-vulncheck runs the
+first, answers the second for every finding, and writes one JSON report.
+
+## Install
+
+```shell
+go install github.com/almegdad/dotnet-vulncheck@latest
+```
+
+Or build it and put `dotnet-vulncheck` (`dotnet-vulncheck.exe` on Windows) in
+a folder on your `PATH`:
+
+```shell
+go build .
+```
+
+The .NET CLI runs any `dotnet-<name>` executable on `PATH` as `dotnet <name>`,
+so both of these work:
+
+```shell
+dotnet vulncheck
+dotnet-vulncheck
+```
+
+It is a plain executable, not a NuGet tool package, so `dotnet tool install`
+is not needed.
+
+### Requirements
+
+- .NET SDK 8.0 or later.
+- The SDK selected by the repository's `global.json` is used, the same one its
+  own builds use.
+- Go 1.24 or later to build. No third-party Go modules.
+
+## Usage
+
+```text
+dotnet vulncheck [<PROJECT | SOLUTION | DIRECTORY>] [options]
+```
+
+Like other dotnet commands, it uses the solution or project in the current
+directory when no path is given.
+
+```shell
+dotnet vulncheck
+dotnet vulncheck src/MyApp.sln --fail-on high
+dotnet vulncheck --output vulns.json
+dotnet vulncheck --no-restore --source https://api.nuget.org/v3/index.json
+```
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `--fail-on <severity>` | `none` | Exit with code 1 if a vulnerability of this severity or higher is found: `none`, `low`, `moderate`, `high`, `critical`. |
+| `--output <file>` | stdout | Write the JSON report to this file. |
+| `--no-restore` | off | Skip `dotnet restore`. `project.assets.json` files must already exist. |
+| `--nuget-config <file>` | repository's own | NuGet.config used for the restore and the vulnerability lookup. |
+| `--source <url>` | from NuGet.config | Package source for the vulnerability lookup. Repeatable. |
+| `--max-paths <int>` | `5` | Dependency paths kept per direct dependency, shortest first. `0` keeps all. |
+| `--timeout <duration>` | none | Stop after this duration, e.g. `10m`. |
+
+Options can come before or after the path, and single-dash forms
+(`-fail-on`) work too.
+
+Only the JSON report goes to stdout. Progress, warnings, and the summary go to
+stderr, so `dotnet vulncheck > report.json` works.
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Scan completed; nothing at or above `--fail-on`. |
+| 1 | Scan completed; vulnerabilities at or above `--fail-on` were found. |
+| 2 | Error: bad options, restore failed, `dotnet` failed, and so on. |
+
+If the dependency paths of one project cannot be computed (for example, its
+assets file is missing), the scan continues. That project gets an `error`
+field in the report, its findings are still listed, and the exit code is 2.
+
+An unrecognized severity from NuGet is treated as critical, so `--fail-on`
+fails closed.
+
+## Private feeds
+
+Vulnerability data comes from nuget.org's vulnerability database, not from
+your private feed. If a private source fails with 401 during the lookup,
+either:
+
+- pass `--source https://api.nuget.org/v3/index.json` (add `--no-restore` if
+  the restore also needs the private feed and you have already restored), or
+- authenticate first: `NuGetAuthenticate@1` in Azure Pipelines, a
+  `nuget.config` with credentials in GitHub Actions, or the Azure Artifacts
+  credential provider locally.
+
+`--nuget-config` is passed to the restore (`--configfile`) and the lookup
+(`--config`) only when you set it.
+
+## CI examples
+
+GitHub Actions:
+
+```yaml
+- uses: actions/setup-dotnet@v4
+  with:
+    dotnet-version: 10.0.x
+- uses: actions/setup-go@v5
+  with:
+    go-version: stable
+- run: go install github.com/almegdad/dotnet-vulncheck@latest
+- run: dotnet vulncheck --output vulns.json --fail-on high
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: vulnerabilities
+    path: vulns.json
+```
+
+Azure Pipelines:
+
+```yaml
+- task: NuGetAuthenticate@1
+- script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
+  displayName: Check vulnerable packages
+- publish: $(Build.ArtifactStagingDirectory)/vulns.json
+  artifact: vulnerabilities
+  condition: always()
+```
+
+## Output
+
+The report is the JSON from `dotnet package list --vulnerable
+--include-transitive --format json --output-version 1`, unchanged, with two
+fields added to each vulnerable transitive package (and `error` on a project
+whose paths could not be computed):
+
+```json
+{
+  "id": "MimeKit",
+  "resolvedVersion": "4.7.1",
+  "vulnerabilities": [{ "severity": "Moderate", "advisoryurl": "https://github.com/advisories/GHSA-..." }],
+  "topLevelDependency": ["MailKit/4.7.1.1"],
+  "dependencyGraph": [
+    ["MailKit/4.7.1.1", "MimeKit/4.7.1"]
+  ]
+}
+```
+
+- `topLevelDependency`: the project's direct dependencies (packages or project
+  references) that bring the package in.
+- `dependencyGraph`: paths from those direct dependencies to the package,
+  shortest first, at most `--max-paths` per direct dependency.
+
+## How it works
+
+1. `dotnet --version` in the input's directory; SDK 8 or later is required.
+2. `dotnet restore`, unless `--no-restore` is given.
+3. One vulnerable-package list for the whole input:
+   - SDK 10 and later: `dotnet package list --project <input> --no-restore ...`
+   - SDK 8 and 9: `dotnet list <input> package ...`
+4. For each project with vulnerable transitive packages:
+   - find `project.assets.json` with `dotnet msbuild -getProperty:ProjectAssetsFile`
+     (falling back to `obj/project.assets.json`);
+   - build the resolved dependency graph for each target framework;
+   - list the paths from the direct dependencies to each vulnerable package.
+
+In `project.assets.json`, the versions a package lists for its dependencies are
+the *requested minimums*, not what was resolved. Edges are linked by package
+name to the single version NuGet resolved for that framework.
+
+## Limitations
+
+- Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
+  has the same packages for this purpose.
+- The SDK 8 and 9 command form is covered by unit tests; end-to-end runs were
+  done with SDK 11.
+- .NET 10 and later prune packages the framework already provides, so old
+  `System.*` packages often disappear from the graph, and from the
+  vulnerability list, after upgrading the target framework. That is expected.
+## License
+
+MIT. See [LICENSE](LICENSE).

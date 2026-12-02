@@ -1,0 +1,145 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// minSDKMajor is the oldest SDK whose "list package" supports JSON output and
+// whose "msbuild" supports -getProperty.
+const minSDKMajor = 8
+
+// nounFirstSDKMajor is the SDK that introduced "dotnet package list"; it also
+// restores by default, which this tool turns off because it restores explicitly.
+const nounFirstSDKMajor = 10
+
+// dotnet runs .NET CLI commands. Every command runs in the input's directory so
+// the SDK chosen by the repository's global.json is used, the same one its own
+// builds use.
+type dotnet struct {
+	dir string
+	sdk sdkVersion
+}
+
+type sdkVersion struct {
+	major, minor int
+	text         string
+}
+
+func (v sdkVersion) String() string { return v.text }
+
+func newDotnet(ctx context.Context, dir string) (*dotnet, error) {
+	d := &dotnet{dir: dir}
+	out, err := d.run(ctx, "--version")
+	if err != nil {
+		return nil, fmt.Errorf("checking the .NET SDK version: %w", err)
+	}
+	if d.sdk, err = parseSDKVersion(string(out)); err != nil {
+		return nil, err
+	}
+	if d.sdk.major < minSDKMajor {
+		return nil, fmt.Errorf(".NET SDK %s is not supported; SDK %d.0 or later is required (check global.json in %s)", d.sdk, minSDKMajor, dir)
+	}
+	return d, nil
+}
+
+// parseSDKVersion parses "dotnet --version" output such as "8.0.404" or "10.0.100-rc.2.25502.107".
+func parseSDKVersion(s string) (sdkVersion, error) {
+	text := strings.TrimSpace(s)
+	release, _, _ := strings.Cut(text, "-")
+	parts := strings.Split(release, ".")
+	if len(parts) < 2 {
+		return sdkVersion{}, fmt.Errorf("unrecognized .NET SDK version %q", text)
+	}
+	major, err1 := strconv.Atoi(parts[0])
+	minor, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil {
+		return sdkVersion{}, fmt.Errorf("unrecognized .NET SDK version %q", text)
+	}
+	return sdkVersion{major: major, minor: minor, text: text}, nil
+}
+
+func (d *dotnet) restore(ctx context.Context, input, nugetConfig string) error {
+	args := []string{"restore", input}
+	if nugetConfig != "" {
+		args = append(args, "--configfile", nugetConfig)
+	}
+	_, err := d.run(ctx, args...)
+	return err
+}
+
+func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, sources []string) (*Report, error) {
+	out, err := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
+	if err != nil {
+		if strings.Contains(err.Error(), "401") {
+			err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so --source https://api.nuget.org/v3/index.json avoids private feeds", err)
+		}
+		return nil, err
+	}
+
+	var report Report
+	if err := json.Unmarshal(out, &report); err != nil {
+		return nil, fmt.Errorf("parsing the output of 'dotnet list package': %w", err)
+	}
+	return &report, nil
+}
+
+// listVulnerableArgs builds the vulnerable-package list command for the SDK in use.
+func listVulnerableArgs(sdkMajor int, input, nugetConfig string, sources []string) []string {
+	var args []string
+	if sdkMajor >= nounFirstSDKMajor {
+		args = []string{"package", "list", "--project", input, "--no-restore"}
+	} else {
+		args = []string{"list", input, "package"}
+	}
+	args = append(args, "--vulnerable", "--include-transitive", "--format", "json", "--output-version", "1")
+	if nugetConfig != "" {
+		args = append(args, "--config", nugetConfig)
+	}
+	for _, source := range sources {
+		args = append(args, "--source", source)
+	}
+	return args
+}
+
+// projectAssetsFile asks MSBuild where the project's assets file is, which also
+// covers custom output layouts, and falls back to the default obj location.
+func (d *dotnet) projectAssetsFile(ctx context.Context, project string) string {
+	out, err := d.run(ctx, "msbuild", project, "-getProperty:ProjectAssetsFile", "-nologo")
+	if path := strings.TrimSpace(string(out)); err == nil && path != "" {
+		return path
+	}
+	return filepath.Join(filepath.Dir(project), "obj", "project.assets.json")
+}
+
+func (d *dotnet) run(ctx context.Context, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "dotnet", args...)
+	cmd.Dir = d.dir
+	// English output keeps error messages and hints predictable.
+	cmd.Env = append(os.Environ(), "DOTNET_CLI_UI_LANGUAGE=en", "DOTNET_NOLOGO=1")
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		details := strings.TrimSpace(stderr.String() + "\n" + stdout.String())
+		return nil, fmt.Errorf("dotnet %s: %w\n%s", strings.Join(args, " "), err, details)
+	}
+	return stdout.Bytes(), nil
+}
+
+// workingDir is the directory dotnet commands run in: the input itself when it
+// is a directory, otherwise the directory of the solution or project file.
+func workingDir(input string) string {
+	if info, err := os.Stat(input); err == nil && info.IsDir() {
+		return input
+	}
+	return filepath.Dir(input)
+}
