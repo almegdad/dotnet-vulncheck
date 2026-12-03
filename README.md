@@ -6,15 +6,7 @@ Finds vulnerable NuGet packages in a .NET solution and, for every vulnerable
 **transitive** package, tells you **which of your direct dependencies brings it
 in** and the dependency paths down to it.
 
-```text
-> dotnet vulncheck
-
-3 vulnerable package(s):
-  MyApp.csproj [net10.0]
-    AutoMapper 16.1.1 (High): direct dependency
-    Microsoft.Build 17.8.3 (High): brought in by Microsoft.VisualStudio.Web.CodeGeneration.Design/8.0.3
-    MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
-```
+![dotnet vulncheck output: each vulnerable package in each project, with its severity and the direct dependency that brings it in](docs/screenshot.png)
 
 The package after "brought in by" is the one to upgrade, remove, or report
 upstream.
