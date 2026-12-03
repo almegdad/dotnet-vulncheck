@@ -8,8 +8,37 @@ in** and the dependency paths down to it.
 
 ![dotnet vulncheck output: each vulnerable package in each project, with its severity and the direct dependency that brings it in](docs/screenshot.png)
 
+The same output as text:
+
+```text
+> dotnet vulncheck
+
+15 vulnerable package(s):
+  Shop.Api.csproj [net8.0]
+    Azure.Identity 1.7.0 (High): brought in by Shop.Infrastructure/1.0.0
+    MailKit 4.7.1.1 (Moderate): brought in by Shop.Infrastructure/1.0.0
+    Microsoft.Data.SqlClient 5.1.1 (High): brought in by Shop.Infrastructure/1.0.0
+    Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Shop.Infrastructure/1.0.0
+    MimeKit 4.7.1 (Moderate): brought in by Shop.Infrastructure/1.0.0
+    System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Shop.Infrastructure/1.0.0
+    System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by Shop.Infrastructure/1.0.0
+    System.Text.Json 8.0.0 (High): brought in by Serilog.AspNetCore/8.0.0, Shop.Infrastructure/1.0.0
+  Shop.Infrastructure.csproj [net8.0]
+    MailKit 4.7.1.1 (Moderate): direct dependency
+    Microsoft.Data.SqlClient 5.1.1 (High): direct dependency
+    Azure.Identity 1.7.0 (High): brought in by Microsoft.Data.SqlClient/5.1.1
+    Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
+    MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
+    System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
+    System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
+```
+
 The package after "brought in by" is the one to upgrade, remove, or report
 upstream.
+
+Use it when `dotnet restore` or a security scanner reports a vulnerable
+transitive package (NuGet Audit warnings NU1901 to NU1904) and you need to know
+which package to upgrade to fix it.
 
 `dotnet package list --vulnerable --include-transitive` tells you *what* is
 vulnerable but not *why* it is in your graph. `dotnet nuget why` answers the
