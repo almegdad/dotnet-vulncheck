@@ -4,11 +4,55 @@
 
 Finds vulnerable NuGet packages in a .NET solution and, for every vulnerable
 **transitive** package, tells you **which of your direct dependencies brings it
-in** and the dependency paths down to it.
+in**, so you know what to upgrade.
+
+## The problem
+
+Your build or security scanner reports something like this:
+
+```text
+warning NU1903: Package 'System.Text.Json' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-8g4q-xg66-9fp4
+```
+
+But your projects never reference `System.Text.Json`. It is a **transitive**
+package: one of the packages you do reference depends on it, perhaps several
+levels down. Microsoft's guidance is to upgrade the package closest to your
+direct references first, but the warning does not say which package that is.
+
+The .NET SDK tells you *what* is vulnerable, not *where it comes from*:
+
+- NuGet Audit (the NU1901 to NU1904 warnings from `dotnet restore`) and
+  `dotnet package list --vulnerable --include-transitive` list the vulnerable
+  packages, without the dependency path.
+- `dotnet nuget why <package>` shows the path, for one package at a time.
+
+With one or two findings that is fine. With many findings across many
+projects, it is a lot of manual work.
+
+## What dotnet-vulncheck does
+
+One command lists every vulnerable package in every project, and for each
+transitive one, the direct dependency that brings it in:
 
 ![dotnet vulncheck output: each vulnerable package in each project, with its severity and the direct dependency that brings it in](docs/screenshot.png)
 
-The same output as text:
+Read a line like this:
+
+```text
+MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
+```
+
+as: *MimeKit is vulnerable, and it is there because of MailKit, so try
+upgrading MailKit.* The package after "brought in by" is the one to upgrade,
+remove, or report upstream. "direct dependency" means you reference the
+vulnerable package yourself.
+
+The vulnerability data is the same as NuGet Audit's, so the findings match
+your restore warnings. `--output` also writes a JSON report with the full
+dependency paths, and `--fail-on` can fail a CI build.
+
+<details>
+<summary>The same output as text</summary>
 
 ```text
 > dotnet vulncheck
@@ -33,17 +77,7 @@ The same output as text:
     System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
 ```
 
-The package after "brought in by" is the one to upgrade, remove, or report
-upstream.
-
-Use it when `dotnet restore` or a security scanner reports a vulnerable
-transitive package (NuGet Audit warnings NU1901 to NU1904) and you need to know
-which package to upgrade to fix it.
-
-`dotnet package list --vulnerable --include-transitive` tells you *what* is
-vulnerable but not *why* it is in your graph. `dotnet nuget why` answers the
-why, but for one package at a time and as text only. dotnet-vulncheck runs the
-first, answers the second for every finding, and writes one JSON report.
+</details>
 
 ## Install
 
@@ -277,6 +311,7 @@ Other tools answer the same question in different ways:
 
 | Tool | How it compares |
 |------|-----------------|
+| NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
 | `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
 | Visual Studio NuGet Package Manager | Shows which top-level packages bring in a transitive package. Interactive, one project at a time. |
 | [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
