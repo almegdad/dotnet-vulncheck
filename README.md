@@ -171,20 +171,29 @@ field in the report, its findings are still listed, and the exit code is 2.
 An unrecognized severity from NuGet is treated as critical, so `--fail-on`
 fails closed.
 
-## Private feeds
+## Output
 
-Vulnerability data comes from nuget.org's vulnerability database, not from
-your private feed. If a private source fails with 401 during the lookup,
-either:
+The report is the JSON from `dotnet package list --vulnerable
+--include-transitive --format json --output-version 1`, unchanged, with two
+fields added to each vulnerable transitive package (and `error` on a project
+whose paths could not be computed):
 
-- pass `--source https://api.nuget.org/v3/index.json` (add `--no-restore` if
-  the restore also needs the private feed and you have already restored), or
-- authenticate first: `NuGetAuthenticate@1` in Azure Pipelines, a
-  `nuget.config` with credentials in GitHub Actions, or the Azure Artifacts
-  credential provider locally.
+```json
+{
+  "id": "MimeKit",
+  "resolvedVersion": "4.7.1",
+  "vulnerabilities": [{ "severity": "Moderate", "advisoryurl": "https://github.com/advisories/GHSA-..." }],
+  "topLevelDependency": ["MailKit/4.7.1.1"],
+  "dependencyGraph": [
+    ["MailKit/4.7.1.1", "MimeKit/4.7.1"]
+  ]
+}
+```
 
-`--nuget-config` is passed to the restore (`--configfile`) and the lookup
-(`--config`) only when you set it.
+- `topLevelDependency`: the project's direct dependencies (packages or project
+  references) that bring the package in.
+- `dependencyGraph`: paths from those direct dependencies to the package,
+  shortest first, at most `--max-paths` per direct dependency.
 
 ## CI examples
 
@@ -218,29 +227,54 @@ Azure Pipelines:
   condition: always()
 ```
 
-## Output
+## Private feeds
 
-The report is the JSON from `dotnet package list --vulnerable
---include-transitive --format json --output-version 1`, unchanged, with two
-fields added to each vulnerable transitive package (and `error` on a project
-whose paths could not be computed):
+Vulnerability data comes from nuget.org's vulnerability database, not from
+your private feed. If a private source fails with 401 during the lookup,
+either:
 
-```json
-{
-  "id": "MimeKit",
-  "resolvedVersion": "4.7.1",
-  "vulnerabilities": [{ "severity": "Moderate", "advisoryurl": "https://github.com/advisories/GHSA-..." }],
-  "topLevelDependency": ["MailKit/4.7.1.1"],
-  "dependencyGraph": [
-    ["MailKit/4.7.1.1", "MimeKit/4.7.1"]
-  ]
-}
-```
+- pass `--source https://api.nuget.org/v3/index.json` (add `--no-restore` if
+  the restore also needs the private feed and you have already restored), or
+- authenticate first: `NuGetAuthenticate@1` in Azure Pipelines, a
+  `nuget.config` with credentials in GitHub Actions, or the Azure Artifacts
+  credential provider locally.
 
-- `topLevelDependency`: the project's direct dependencies (packages or project
-  references) that bring the package in.
-- `dependencyGraph`: paths from those direct dependencies to the package,
-  shortest first, at most `--max-paths` per direct dependency.
+`--nuget-config` is passed to the restore (`--configfile`) and the lookup
+(`--config`) only when you set it.
+
+## Limitations
+
+- Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
+  has the same packages for this purpose.
+- .NET 10 and later prune packages the framework already provides, so old
+  `System.*` packages often disappear from the graph, and from the
+  vulnerability list, after upgrading the target framework. That is expected.
+
+## Alternatives
+
+Other tools answer the same question in different ways:
+
+| Tool | How it compares |
+|------|-----------------|
+| NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
+| `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
+| Visual Studio NuGet Package Manager | Shows which top-level packages bring in a transitive package. Interactive, one project at a time. |
+| [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
+| [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
+| Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |
+
+dotnet-vulncheck reuses the .NET SDK's own vulnerability list, so its findings
+match NuGet Audit and the restore warnings. It needs no account, token, or
+.NET runtime of its own, and covers every finding in a solution in one run.
+
+## Background
+
+The first version was a tool I wrote by hand to clear a security scanner's
+report, which listed vulnerable transitive packages without saying which
+dependency to upgrade. I used it on real projects and to report fixes upstream,
+for example
+[microsoft/ApplicationInsights-Kubernetes#365](https://github.com/microsoft/ApplicationInsights-Kubernetes/issues/365).
+This version is a rewrite of that tool, built with the help of GitHub Copilot.
 
 ## How it works
 
@@ -287,40 +321,6 @@ pwsh testdata/e2e.ps1 -Tool ./dotnet-vulncheck  # end-to-end, needs a .NET SDK
 The end-to-end test scans `testdata/sample`, a solution with a project
 reference and a known vulnerable transitive package, and checks the report.
 CI runs it on Linux and Windows with SDK 8, 9 and 10.
-
-## Limitations
-
-- Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
-  has the same packages for this purpose.
-- .NET 10 and later prune packages the framework already provides, so old
-  `System.*` packages often disappear from the graph, and from the
-  vulnerability list, after upgrading the target framework. That is expected.
-
-## Background
-
-The first version was a tool I wrote by hand to clear a security scanner's
-report, which listed vulnerable transitive packages without saying which
-dependency to upgrade. I used it on real projects and to report fixes upstream,
-for example
-[microsoft/ApplicationInsights-Kubernetes#365](https://github.com/microsoft/ApplicationInsights-Kubernetes/issues/365).
-This version is a rewrite of that tool, built with the help of GitHub Copilot.
-
-## Alternatives
-
-Other tools answer the same question in different ways:
-
-| Tool | How it compares |
-|------|-----------------|
-| NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
-| `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
-| Visual Studio NuGet Package Manager | Shows which top-level packages bring in a transitive package. Interactive, one project at a time. |
-| [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
-| [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
-| Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |
-
-dotnet-vulncheck reuses the .NET SDK's own vulnerability list, so its findings
-match NuGet Audit and the restore warnings. It needs no account, token, or
-.NET runtime of its own, and covers every finding in a solution in one run.
 
 ## License
 
