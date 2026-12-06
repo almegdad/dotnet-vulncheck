@@ -197,6 +197,11 @@ whose paths could not be computed):
 
 ## CI examples
 
+A build agent starts without dotnet-vulncheck, so each pipeline installs it
+first and then runs `dotnet vulncheck`. The GitHub Actions example builds it
+with Go; the Azure Pipelines example downloads the release binary, so it needs
+no Go. Either way works on either CI system.
+
 GitHub Actions:
 
 ```yaml
@@ -207,6 +212,7 @@ GitHub Actions:
   with:
     go-version: stable
     cache: false
+# Builds the tool into ~/go/bin, which setup-go adds to PATH.
 - run: go install github.com/almegdad/dotnet-vulncheck@latest
 - run: dotnet vulncheck --output vulns.json --fail-on high
 - uses: actions/upload-artifact@v7
@@ -216,16 +222,27 @@ GitHub Actions:
     path: vulns.json
 ```
 
-Azure Pipelines:
+Azure Pipelines (Linux agent):
 
 ```yaml
+- task: UseDotNet@2
+  inputs:
+    version: 10.0.x
 - task: NuGetAuthenticate@1
+# Downloads the release binary and adds its folder to PATH for the next steps.
+- script: |
+    mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.1.3/dotnet-vulncheck_0.1.3_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
+  displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
   displayName: Check vulnerable packages
 - publish: $(Build.ArtifactStagingDirectory)/vulns.json
   artifact: vulnerabilities
   condition: always()
 ```
+
+Change the version in the download URL to upgrade.
 
 ## Private feeds
 
