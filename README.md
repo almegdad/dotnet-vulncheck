@@ -258,7 +258,7 @@ Other tools answer the same question in different ways:
 |------|-----------------|
 | NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
 | `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
-| Visual Studio NuGet Package Manager | Shows which top-level packages bring in a transitive package. Interactive, one project at a time. |
+| Visual Studio NuGet Package Manager | Shows "transitively referenced by" in a tooltip, so you hover over each vulnerable package one by one. Interactive only, so it cannot run in CI. |
 | [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
 | [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
 | Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |
