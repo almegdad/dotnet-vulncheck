@@ -39,3 +39,32 @@ func TestSummaryNoVulnerablePackages(t *testing.T) {
 		t.Errorf("summary = %q, want %q", got, want)
 	}
 }
+
+func TestSummaryStartsWithRootCauses(t *testing.T) {
+	vulnerable := func(id, severity string, roots ...string) Package {
+		return Package{ID: id, ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: severity}}, rootPackages: roots}
+	}
+	report := &Report{Projects: []Project{
+		{Path: "App.csproj", Frameworks: []Framework{{Framework: "net8.0", TransitivePackages: []Package{
+			vulnerable("Mail", "Moderate", "Mail/1.0.0"), // referenced by Lib, a project
+			vulnerable("Mime", "High", "Mail/1.0.0"),
+			vulnerable("Json", "High", "Mail/1.0.0", "Log/2.0.0"), // two causes
+		}}}},
+		{Path: "Lib.csproj", Frameworks: []Framework{{Framework: "net8.0",
+			TopLevelPackages: []Package{vulnerable("mail", "Moderate"), vulnerable("Mapper", "High")},
+			TransitivePackages: []Package{
+				vulnerable("Mime", "High", "Mail/1.0.0"), // counted once for both projects
+			},
+		}}},
+	}}
+
+	var out strings.Builder
+	printSummary(&out, report, false)
+	want := "\nStart with these 3 package(s):\n" +
+		"  Mail 1.0.0 (Moderate): vulnerable itself, and brings in 2 more\n" +
+		"  Mapper 1.0.0 (High): vulnerable itself\n" +
+		"  Log 2.0.0: brings in 1 vulnerable package(s)\n"
+	if !strings.HasSuffix(out.String(), want) {
+		t.Errorf("summary =\n%s\nwant it to end with\n%s", out.String(), want)
+	}
+}

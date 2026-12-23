@@ -13,6 +13,7 @@ type graph struct {
 	children map[string][]string
 	parents  map[string][]string
 	byName   map[string]string // lower-case package name -> node
+	projects map[string]bool   // nodes that are project references, not packages
 }
 
 // newGraph builds the graph from the libraries of one assets target. directDeps
@@ -24,12 +25,14 @@ func newGraph(root string, libraries map[string]assetsLibrary, directDeps []stri
 		children: map[string][]string{},
 		parents:  map[string][]string{},
 		byName:   map[string]string{},
+		projects: map[string]bool{},
 	}
 
 	// One framework resolves exactly one version per package; names are case-insensitive.
-	for node := range libraries {
+	for node, lib := range libraries {
 		name, _, _ := strings.Cut(node, "/")
 		g.byName[strings.ToLower(name)] = node
+		g.projects[node] = lib.Type == "project"
 	}
 
 	for node, lib := range libraries {
@@ -71,6 +74,32 @@ func (g *graph) node(name string) (string, bool) {
 // topLevelDependencies returns the project's direct dependencies that bring in target.
 func (g *graph) topLevelDependencies(target string) []string {
 	return g.topLevelLeadingTo(g.ancestors(target))
+}
+
+// rootPackages returns the packages through which target enters the solution: the
+// first package on each path from the project, looking past project references,
+// which cannot be upgraded. It is target itself when a project references it.
+func (g *graph) rootPackages(target string) []string {
+	leadsToTarget := g.ancestors(target)
+	var roots []string
+	seen := map[string]bool{}
+	queue := []string{g.root}
+	for len(queue) > 0 {
+		node := queue[0]
+		queue = queue[1:]
+		for _, child := range g.children[node] {
+			if !leadsToTarget[child] || seen[child] {
+				continue
+			}
+			seen[child] = true
+			if g.projects[child] {
+				queue = append(queue, child)
+			} else {
+				roots = append(roots, child)
+			}
+		}
+	}
+	return roots
 }
 
 // pathsTo returns dependency paths from each top-level dependency down to target,

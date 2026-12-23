@@ -1,9 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -28,6 +31,14 @@ func printSummary(w io.Writer, r *Report, color bool) {
 		}
 		fmt.Fprintf(w, "    %s %s (%s): %s\n", v.Package.ID, v.Package.ResolvedVersion, severityText(v.Package.highestSeverity(), color), origin(v))
 	}
+
+	// The hint is only useful when it is shorter than the list above.
+	if causes := rootCauses(r); len(causes) > 0 && len(causes) < count {
+		fmt.Fprintf(w, "\nStart with these %d package(s):\n", len(causes))
+		for _, c := range causes {
+			fmt.Fprintf(w, "  %s\n", c.describe(color))
+		}
+	}
 }
 
 func origin(v vulnerablePackage) string {
@@ -38,5 +49,69 @@ func origin(v vulnerablePackage) string {
 		return "brought in by: unknown (see warnings)"
 	default:
 		return "brought in by " + strings.Join(v.Package.TopLevelDependency, ", ")
+	}
+}
+
+// rootCause is a package that brings in vulnerable packages, is vulnerable
+// itself, or both.
+type rootCause struct {
+	name     string          // "Name/Version"
+	severity severity        // of the package itself; none when it is not vulnerable
+	bringsIn map[string]bool // vulnerable packages, counted once for all projects
+}
+
+// rootCauses groups the vulnerable packages by the packages that bring them in,
+// largest group first. A package with several causes counts for each of them,
+// because fixing only one is not enough.
+func rootCauses(r *Report) []*rootCause {
+	byName := map[string]*rootCause{}
+	for v := range r.vulnerablePackages() {
+		id := v.Package.ID + "/" + v.Package.ResolvedVersion
+		roots := v.Package.rootPackages
+		if !v.Transitive {
+			roots = []string{id}
+		}
+		for _, root := range roots {
+			key := strings.ToLower(root)
+			c := byName[key]
+			if c == nil {
+				c = &rootCause{name: root, bringsIn: map[string]bool{}}
+				byName[key] = c
+			}
+			if strings.EqualFold(root, id) {
+				c.severity = v.Package.highestSeverity()
+			} else {
+				c.bringsIn[strings.ToLower(id)] = true
+			}
+		}
+	}
+
+	causes := slices.Collect(maps.Values(byName))
+	slices.SortFunc(causes, func(a, b *rootCause) int {
+		return cmp.Or(
+			cmp.Compare(b.size(), a.size()),
+			cmp.Compare(b.severity, a.severity),
+			cmp.Compare(a.name, b.name),
+		)
+	})
+	return causes
+}
+
+func (c *rootCause) size() int {
+	if c.severity != severityNone {
+		return len(c.bringsIn) + 1
+	}
+	return len(c.bringsIn)
+}
+
+func (c *rootCause) describe(color bool) string {
+	name := strings.Replace(c.name, "/", " ", 1)
+	switch {
+	case c.severity == severityNone:
+		return fmt.Sprintf("%s: brings in %d vulnerable package(s)", name, len(c.bringsIn))
+	case len(c.bringsIn) == 0:
+		return fmt.Sprintf("%s (%s): vulnerable itself", name, severityText(c.severity, color))
+	default:
+		return fmt.Sprintf("%s (%s): vulnerable itself, and brings in %d more", name, severityText(c.severity, color), len(c.bringsIn))
 	}
 }

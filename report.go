@@ -53,6 +53,9 @@ type Package struct {
 	// down to this package.
 	TopLevelDependency []string   `json:"topLevelDependency,omitempty"`
 	DependencyGraph    [][]string `json:"dependencyGraph,omitempty"`
+
+	// rootPackages is used by the summary only; see graph.rootPackages.
+	rootPackages []string
 }
 
 type Vulnerability struct {

@@ -90,6 +90,7 @@ func annotate(project *Project, assets *assetsFile, maxPaths int, logf func(stri
 
 			pkg.TopLevelDependency = g.topLevelDependencies(node)
 			pkg.DependencyGraph = g.pathsTo(node, maxPaths)
+			pkg.rootPackages = g.rootPackages(node)
 		}
 	}
 	return errors.Join(errs...)

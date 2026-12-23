@@ -36,6 +36,11 @@ report written to vulns.json
     MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
     System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
     System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
+
+Start with these 3 package(s):
+  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more
+  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more
+  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package(s)
 ```
 
 </details>
@@ -50,16 +55,18 @@ report written to vulns.json
    dotnet vulncheck --output vulns.json
    ```
 
-3. Upgrade, remove, or report upstream the package after "brought in by". For
-   example:
+3. Go to "Start with these" at the end. It lists the few packages behind all the
+   findings, biggest cause first. Upgrade, remove, or report them upstream.
 
-   ```text
-   MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
-   ```
+The list above it shows every finding. For example:
 
-   *MimeKit is vulnerable, and it is there because of MailKit, so try upgrading
-   MailKit.* "direct dependency" means you reference the vulnerable package
-   yourself.
+```text
+MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
+```
+
+*MimeKit is vulnerable, and it is there because of MailKit, so try upgrading
+MailKit.* "direct dependency" means you reference the vulnerable package
+yourself.
 
 To fail a CI build on serious findings, add `--fail-on high`.
 
@@ -67,6 +74,8 @@ To fail a CI build on serious findings, add `--fail-on high`.
 
 - **Shows the cause.** `dotnet restore` warnings and `dotnet package list
   --vulnerable` say what is vulnerable, not which dependency brings it in.
+- **Shows where to start.** Many findings often come from a few packages, so the
+  summary ends with those.
 - **One run for the whole solution.** `dotnet nuget why` shows the path for one
   package at a time.
 - **Same data as NuGet Audit.** No account, no token, no separate database.
@@ -179,6 +188,12 @@ Options can come before or after the path, and single-dash forms
 
 Only the JSON report goes to stdout. Progress, warnings, and the summary go to
 stderr, so `dotnet vulncheck > report.json` works.
+
+"Start with these" looks past your own projects to the first NuGet package on each
+path, and counts each vulnerable package once for the whole solution. A package
+with several causes counts for each of them. The tool does not check whether a
+newer version exists or fixes the problem. The section is left out when it would
+not be shorter than the list.
 
 In a terminal, the summary shows critical and high severities in red and moderate
 in yellow. Redirected output has no colors, and setting the `NO_COLOR` environment
@@ -336,7 +351,7 @@ Other tools answer the same question in different ways:
 |------|-----------------|
 | NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
 | `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
-| Visual Studio NuGet Package Manager | Shows "transitively referenced by" in a tooltip, so you hover over each vulnerable package one by one. Interactive only, so it cannot run in CI. |
+| Visual Studio NuGet Package Manager | Shows "Transitively referenced version … by …" in a tooltip, so you hover over each vulnerable package one by one. Interactive only, so it cannot run in CI. |
 | [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
 | [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
 | Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |

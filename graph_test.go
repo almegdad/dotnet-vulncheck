@@ -98,3 +98,25 @@ func TestGraphPathsThroughProjectReference(t *testing.T) {
 		t.Errorf("paths: got %q, want %q", got, want)
 	}
 }
+
+func TestGraphRootPackagesLookPastProjects(t *testing.T) {
+	// App -> Lib (project) -> Core (project) -> Mail -> Mime; App -> Web -> Mime.
+	libraries := map[string]assetsLibrary{
+		"Lib/1.0.0":   {Type: "project", Dependencies: map[string]string{"Core": "1.0.0"}},
+		"Core/1.0.0":  {Type: "project", Dependencies: map[string]string{"Mail": "1.0.0"}},
+		"Mail/1.0.0":  {Type: "package", Dependencies: map[string]string{"Mime": "1.0.0"}},
+		"Web/1.0.0":   {Type: "package", Dependencies: map[string]string{"Mime": "1.0.0"}},
+		"Mime/1.0.0":  {Type: "package"},
+		"Other/1.0.0": {Type: "package"},
+	}
+	g := newGraph(testRoot, libraries, []string{"Lib >= 1.0.0", "Web >= 1.0.0", "Other >= 1.0.0"})
+
+	got := g.rootPackages("Mime/1.0.0")
+	slices.Sort(got)
+	if want := []string{"Mail/1.0.0", "Web/1.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rootPackages(Mime) = %v, want %v", got, want)
+	}
+	if got, want := g.rootPackages("Mail/1.0.0"), []string{"Mail/1.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rootPackages(Mail) = %v, want %v", got, want)
+	}
+}
