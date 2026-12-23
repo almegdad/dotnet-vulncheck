@@ -86,7 +86,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if opts.output != "" {
 		logf("report written to %s", opts.output)
 	}
-	printSummary(stderr, report)
+	color, restore := startColor(stderr)
+	printSummary(stderr, report, color)
+	restore()
 
 	if scanErr != nil {
 		fmt.Fprintln(stderr, "error:", scanErr)

@@ -8,8 +8,8 @@ import (
 )
 
 // printSummary writes a short, human-readable list of vulnerable packages and
-// what brings each one in.
-func printSummary(w io.Writer, r *Report) {
+// what brings each one in. With color, only the severity is colored.
+func printSummary(w io.Writer, r *Report, color bool) {
 	count := 0
 	for range r.vulnerablePackages() {
 		count++
@@ -26,7 +26,7 @@ func printSummary(w io.Writer, r *Report) {
 			fmt.Fprintf(w, "  %s\n", header)
 			current = header
 		}
-		fmt.Fprintf(w, "    %s %s (%s): %s\n", v.Package.ID, v.Package.ResolvedVersion, v.Package.highestSeverity(), origin(v))
+		fmt.Fprintf(w, "    %s %s (%s): %s\n", v.Package.ID, v.Package.ResolvedVersion, severityText(v.Package.highestSeverity(), color), origin(v))
 	}
 }
 
