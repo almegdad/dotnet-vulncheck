@@ -22,6 +22,22 @@ func TestVulnerablePackagesListsTopLevelBeforeTransitive(t *testing.T) {
 	}
 }
 
+func TestCheckedNuGetOrg(t *testing.T) {
+	tests := []struct {
+		sources []string
+		want    bool
+	}{
+		{nil, false},
+		{[]string{"C:/feed", "https://pkgs.example.com/api.nuget.org/v3/index.json"}, false},
+		{[]string{"https://pkgs.example.com/v3/index.json", "https://API.nuget.org/v3/index.json"}, true},
+	}
+	for _, tt := range tests {
+		if got := (&Report{Sources: tt.sources}).checkedNuGetOrg(); got != tt.want {
+			t.Errorf("checkedNuGetOrg(%q) = %v, want %v", tt.sources, got, tt.want)
+		}
+	}
+}
+
 func TestSeverity(t *testing.T) {
 	report, _ := loadFixtures(t)
 	if got := report.highestSeverity(); got != severityHigh {

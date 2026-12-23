@@ -15,6 +15,14 @@ function Assert($condition, $message) {
 & $Tool $sample --fail-on high --output $report
 Assert ($LASTEXITCODE -eq 1) "expected exit code 1 (High vulnerabilities found), got $LASTEXITCODE"
 
+# A source without vulnerability data must not look like a clean result.
+$feed = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-feed-$PID"
+New-Item -ItemType Directory $feed | Out-Null
+& $Tool $sample --no-restore --source $feed | Out-Null
+$code = $LASTEXITCODE
+Remove-Item $feed
+Assert ($code -eq 2) "expected exit code 2 for a source without vulnerability data, got $code"
+
 $projects = (Get-Content $report -Raw | ConvertFrom-Json).projects
 Remove-Item $report
 

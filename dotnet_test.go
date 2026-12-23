@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +41,48 @@ func TestListVulnerableArgs(t *testing.T) {
 			got := listVulnerableArgs(tt.sdkMajor, "app.sln", tt.config, tt.sources)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("\n got %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRestoreArgs(t *testing.T) {
+	want := []string{"restore", "app.sln", "-p:NuGetAudit=false", "--configfile", "nuget.config"}
+	if got := restoreArgs("app.sln", "nuget.config"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestParseVulnerable(t *testing.T) {
+	const problem = `"problems": [{ "project": "Old.csproj", "level": "error", "text": "Old.csproj is not supported" }],`
+	withProblem := strings.Replace(listOutput, `"sources"`, problem+`"sources"`, 1)
+	exit1 := errors.New("exit status 1")
+
+	tests := []struct {
+		name       string
+		out        string
+		runErr     error
+		wantReport bool
+		wantErr    string
+	}{
+		{"success", listOutput, nil, true, ""},
+		{"findings are kept when one project fails", withProblem, exit1, true, "Old.csproj is not supported"},
+		{"an error problem counts even when dotnet exits 0", withProblem, nil, true, "Old.csproj is not supported"},
+		{"a failure without findings has no report", `{` + problem + `"projects": []}`, exit1, false, "Old.csproj is not supported"},
+		{"a failure without JSON keeps dotnet's error", "MSBUILD : error", exit1, false, "exit status 1"},
+		{"invalid JSON", "oops", nil, false, "parsing the output"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			report, err := parseVulnerable([]byte(tt.out), tt.runErr)
+			if (report != nil) != tt.wantReport {
+				t.Errorf("report = %v, want a report: %v", report, tt.wantReport)
+			}
+			if tt.wantErr == "" && err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Errorf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
 	}

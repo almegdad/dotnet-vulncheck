@@ -4,8 +4,9 @@
 	<TargetFramework>net8.0</TargetFramework>
 	<!-- Keep the old System.* packages in the graph on newer SDKs. -->
 	<RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
-	<!-- The vulnerable packages are intentional; don't fail the restore on them. -->
-	<NuGetAudit>false</NuGetAudit>
+	<!-- Restore treats the audit warnings as errors; the tool must still produce its report. -->
+	<NuGetAuditMode>all</NuGetAuditMode>
+	<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

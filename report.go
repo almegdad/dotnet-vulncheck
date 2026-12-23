@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"iter"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -12,11 +13,18 @@ import (
 // --include-transitive --format json --output-version 1", extended with
 // dependency paths for vulnerable transitive packages.
 type Report struct {
-	Version    int             `json:"version"`
-	Parameters string          `json:"parameters"`
-	Problems   json.RawMessage `json:"problems,omitempty"`
-	Sources    []string        `json:"sources"`
-	Projects   []Project       `json:"projects"`
+	Version    int       `json:"version"`
+	Parameters string    `json:"parameters"`
+	Problems   []Problem `json:"problems,omitempty"`
+	Sources    []string  `json:"sources"`
+	Projects   []Project `json:"projects"`
+}
+
+// Problem is something dotnet could not do, for one project or for the whole input.
+type Problem struct {
+	Project string `json:"project,omitempty"`
+	Level   string `json:"level"` // "error" or "warning"
+	Text    string `json:"text"`
 }
 
 type Project struct {
@@ -83,6 +91,29 @@ func (r *Report) vulnerablePackages() iter.Seq[vulnerablePackage] {
 			}
 		}
 	}
+}
+
+// errorProblems returns the texts of the problems that are errors.
+func (r *Report) errorProblems() []string {
+	var texts []string
+	for _, p := range r.Problems {
+		if strings.EqualFold(p.Level, "error") {
+			texts = append(texts, p.Text)
+		}
+	}
+	return texts
+}
+
+// checkedNuGetOrg reports whether nuget.org was one of the sources. dotnet says
+// nothing when a source has no vulnerability data, so without nuget.org an empty
+// result does not show that the packages are safe.
+func (r *Report) checkedNuGetOrg() bool {
+	for _, source := range r.Sources {
+		if u, err := url.Parse(source); err == nil && strings.EqualFold(u.Hostname(), "api.nuget.org") {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Report) highestSeverity() severity {

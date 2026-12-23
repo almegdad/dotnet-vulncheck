@@ -3,7 +3,9 @@
   <PropertyGroup>
 	<TargetFramework>net8.0</TargetFramework>
 	<RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
-	<NuGetAudit>false</NuGetAudit>
+	<!-- Restore treats the audit warnings as errors; the tool must still produce its report. -->
+	<NuGetAuditMode>all</NuGetAuditMode>
+	<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

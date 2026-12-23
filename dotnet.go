@@ -67,28 +67,53 @@ func parseSDKVersion(s string) (sdkVersion, error) {
 }
 
 func (d *dotnet) restore(ctx context.Context, input, nugetConfig string) error {
-	args := []string{"restore", input}
-	if nugetConfig != "" {
-		args = append(args, "--configfile", nugetConfig)
-	}
-	_, err := d.run(ctx, args...)
+	_, err := d.run(ctx, restoreArgs(input, nugetConfig)...)
 	return err
 }
 
-func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, sources []string) (*Report, error) {
-	out, err := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
-	if err != nil {
-		if strings.Contains(err.Error(), "401") {
-			err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so --source https://api.nuget.org/v3/index.json avoids private feeds", err)
-		}
-		return nil, err
+// restoreArgs turns NuGet Audit off for this restore only: the scan that follows
+// reports the same vulnerabilities, and in repositories that treat warnings as
+// errors the audit would fail the restore before the scan could run.
+func restoreArgs(input, nugetConfig string) []string {
+	args := []string{"restore", input, "-p:NuGetAudit=false"}
+	if nugetConfig != "" {
+		args = append(args, "--configfile", nugetConfig)
 	}
+	return args
+}
 
+// listVulnerable returns both a report and an error when only part of the input
+// could be checked.
+func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, sources []string) (*Report, error) {
+	out, runErr := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
+	report, err := parseVulnerable(out, runErr)
+	if err != nil && strings.Contains(err.Error(), "401") {
+		err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so --source https://api.nuget.org/v3/index.json avoids private feeds", err)
+	}
+	return report, err
+}
+
+// parseVulnerable reads the vulnerable-package list. dotnet fails when it cannot
+// check one of the projects, but still lists the findings of the others; those are
+// returned together with the error. Without findings the report is nil, so that a
+// failed check never looks like a clean result.
+func parseVulnerable(out []byte, runErr error) (*Report, error) {
 	var report Report
 	if err := json.Unmarshal(out, &report); err != nil {
+		if runErr != nil {
+			return nil, runErr
+		}
 		return nil, fmt.Errorf("parsing the output of 'dotnet list package': %w", err)
 	}
-	return &report, nil
+
+	err := runErr
+	if problems := report.errorProblems(); len(problems) > 0 {
+		err = fmt.Errorf("dotnet could not check everything:\n  %s", strings.Join(problems, "\n  "))
+	}
+	if err != nil && report.highestSeverity() == severityNone {
+		return nil, err
+	}
+	return &report, err
 }
 
 // listVulnerableArgs builds the vulnerable-package list command for the SDK in use.
@@ -119,6 +144,7 @@ func (d *dotnet) projectAssetsFile(ctx context.Context, project string) string {
 	return filepath.Join(filepath.Dir(project), "obj", "project.assets.json")
 }
 
+// run returns the command's standard output, also when the command fails.
 func (d *dotnet) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "dotnet", args...)
 	cmd.Dir = d.dir
@@ -130,7 +156,7 @@ func (d *dotnet) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		details := strings.TrimSpace(stderr.String() + "\n" + stdout.String())
-		return nil, fmt.Errorf("dotnet %s: %w\n%s", strings.Join(args, " "), err, details)
+		return stdout.Bytes(), fmt.Errorf("dotnet %s: %w\n%s", strings.Join(args, " "), err, details)
 	}
 	return stdout.Bytes(), nil
 }

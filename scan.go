@@ -7,10 +7,13 @@ import (
 	"strings"
 )
 
+var errNoVulnerabilityData = errors.New("cannot confirm the result: nothing was found, but nuget.org was not checked for vulnerabilities.\nAdd --source https://api.nuget.org/v3/index.json")
+
 // scan restores the input, lists vulnerable packages with the .NET SDK, and adds
 // dependency paths to every vulnerable transitive package.
 //
-// It returns a nil report only when nothing could be scanned. A project whose
+// It returns a nil report when there is no result to trust: nothing could be
+// scanned, or nothing was found but the check was incomplete. A project whose
 // paths cannot be computed is marked with an error in the report, the other
 // projects are still processed, and all such failures are returned together.
 func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report, error) {
@@ -29,11 +32,14 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 
 	logf("listing vulnerable packages")
 	report, err := cli.listVulnerable(ctx, opts.input, opts.nugetConfig, opts.sources)
-	if err != nil {
+	if report == nil {
 		return nil, err
 	}
+	if report.highestSeverity() == severityNone && !report.checkedNuGetOrg() {
+		return nil, errNoVulnerabilityData
+	}
 
-	var errs []error
+	errs := []error{err} // errors.Join drops it when nil
 	for i := range report.Projects {
 		project := &report.Projects[i]
 		if !project.hasVulnerableTransitivePackages() {
