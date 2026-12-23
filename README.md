@@ -297,7 +297,7 @@ no Go. Either way works on either CI system.
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.2.0/dotnet-vulncheck_0.2.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.3.0/dotnet-vulncheck_0.3.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
