@@ -41,6 +41,17 @@ func printSummary(w io.Writer, r *Report, color bool) {
 	}
 }
 
+// printVerdict says why --fail-on made the command pass or fail, so that a CI log
+// explains the exit code.
+func printVerdict(w io.Writer, highest, failOn severity) {
+	option := "--fail-on " + strings.ToLower(failOn.String())
+	if highest >= failOn {
+		fmt.Fprintf(w, "\nfailed: found %s vulnerabilities (%s)\n", highest, option)
+	} else {
+		fmt.Fprintf(w, "\npassed: nothing at or above %s (%s)\n", failOn, option)
+	}
+}
+
 func origin(v vulnerablePackage) string {
 	switch {
 	case !v.Transitive:
@@ -58,10 +69,11 @@ type rootCause struct {
 	name     string          // "Name/Version"
 	severity severity        // of the package itself; none when it is not vulnerable
 	bringsIn map[string]bool // vulnerable packages, counted once for all projects
+	worstIn  severity        // highest severity among bringsIn
 }
 
 // rootCauses groups the vulnerable packages by the packages that bring them in,
-// largest group first. A package with several causes counts for each of them,
+// worst severity first, then largest group. A package with several causes counts for each of them,
 // because fixing only one is not enough.
 func rootCauses(r *Report) []*rootCause {
 	byName := map[string]*rootCause{}
@@ -82,6 +94,7 @@ func rootCauses(r *Report) []*rootCause {
 				c.severity = v.Package.highestSeverity()
 			} else {
 				c.bringsIn[strings.ToLower(id)] = true
+				c.worstIn = max(c.worstIn, v.Package.highestSeverity())
 			}
 		}
 	}
@@ -89,6 +102,7 @@ func rootCauses(r *Report) []*rootCause {
 	causes := slices.Collect(maps.Values(byName))
 	slices.SortFunc(causes, func(a, b *rootCause) int {
 		return cmp.Or(
+			cmp.Compare(max(b.severity, b.worstIn), max(a.severity, a.worstIn)),
 			cmp.Compare(b.size(), a.size()),
 			cmp.Compare(b.severity, a.severity),
 			cmp.Compare(a.name, b.name),
@@ -108,10 +122,10 @@ func (c *rootCause) describe(color bool) string {
 	name := strings.Replace(c.name, "/", " ", 1)
 	switch {
 	case c.severity == severityNone:
-		return fmt.Sprintf("%s: brings in %d vulnerable package(s)", name, len(c.bringsIn))
+		return fmt.Sprintf("%s: brings in %d vulnerable package(s), worst: %s", name, len(c.bringsIn), severityText(c.worstIn, color))
 	case len(c.bringsIn) == 0:
 		return fmt.Sprintf("%s (%s): vulnerable itself", name, severityText(c.severity, color))
 	default:
-		return fmt.Sprintf("%s (%s): vulnerable itself, and brings in %d more", name, severityText(c.severity, color), len(c.bringsIn))
+		return fmt.Sprintf("%s (%s): vulnerable itself, and brings in %d more, worst: %s", name, severityText(c.severity, color), len(c.bringsIn), severityText(c.worstIn, color))
 	}
 }

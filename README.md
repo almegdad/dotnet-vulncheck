@@ -38,9 +38,9 @@ report written to vulns.json
     System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
 
 Start with these 3 package(s):
-  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more
-  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more
-  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package(s)
+  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more, worst: High
+  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more, worst: High
+  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package(s), worst: High
 ```
 
 </details>
@@ -52,11 +52,11 @@ Start with these 3 package(s):
 2. In your solution's folder, run:
 
    ```shell
-   dotnet vulncheck --output vulns.json
+   dotnet vulncheck
    ```
 
 3. Go to "Start with these" at the end. It lists the few packages behind all the
-   findings, biggest cause first. Upgrade, remove, or report them upstream.
+   findings, worst severity first. Upgrade, remove, or report them upstream.
 
 The list above it shows every finding. For example:
 
@@ -167,7 +167,7 @@ dotnet vulncheck --no-restore --source https://api.nuget.org/v3/index.json
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `--fail-on <severity>` | `none` | Exit with code 1 if a vulnerability of this severity or higher is found: `none`, `low`, `moderate`, `high`, `critical`. |
-| `--output <file>` | stdout | Write the JSON report to this file. |
+| `--output <file>` | none | Also write a JSON report, with the full dependency paths, to this file. |
 | `--no-restore` | off | Skip `dotnet restore`. `project.assets.json` files must already exist. |
 | `--nuget-config <file>` | repository's own | NuGet.config used for the restore and the vulnerability lookup. |
 | `--source <url>` | from NuGet.config | Package source for the vulnerability lookup. Repeatable. |
@@ -186,17 +186,20 @@ refuses that layout).
 Options can come before or after the path, and single-dash forms
 (`-fail-on`) work too.
 
-Only the JSON report goes to stdout. Progress, warnings, and the summary go to
-stderr, so `dotnet vulncheck > report.json` works.
+The summary goes to stdout, so `dotnet vulncheck > result.txt` saves it. Progress,
+warnings, and errors go to stderr. The JSON report is written only with
+`--output`.
 
 "Start with these" looks past your own projects to the first NuGet package on each
-path, and counts each vulnerable package once for the whole solution. A package
+path, and counts each vulnerable package once for the whole solution. Packages are
+sorted by the worst severity, their own or one they bring in, then by how many
+vulnerable packages are behind them. A package
 with several causes counts for each of them. The tool does not check whether a
 newer version exists or fixes the problem. The section is left out when it would
 not be shorter than the list.
 
-In a terminal, the summary shows critical and high severities in red and moderate
-in yellow. Redirected output has no colors, and setting the `NO_COLOR` environment
+In a terminal, the summary shows critical severities in bright red, high in red,
+and moderate in yellow. Redirected output has no colors, and setting the `NO_COLOR` environment
 variable turns them off. The JSON report is never colored.
 
 </details>
@@ -208,6 +211,10 @@ variable turns them off. The JSON report is never colored.
 | 0 | Scan completed; nothing at or above `--fail-on`. |
 | 1 | Scan completed; vulnerabilities at or above `--fail-on` were found. |
 | 2 | Error: bad options, restore failed, `dotnet` failed, and so on. |
+
+With `--fail-on`, the last line says why the command passed or failed, for
+example `failed: found High vulnerabilities (--fail-on high)`. Errors end with
+`error:` and the reason.
 
 <details>
 <summary>When a scan is incomplete</summary>
@@ -252,7 +259,7 @@ whose paths could not be computed):
 
 The vulnerability data is the same as NuGet Audit's. Advisories you suppressed
 with `NuGetAuditSuppress` are still reported. The JSON report has the full
-dependency paths; without `--output` it is printed to the terminal as well.
+dependency paths.
 
 </details>
 
@@ -297,7 +304,7 @@ no Go. Either way works on either CI system.
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.3.0/dotnet-vulncheck_0.3.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.4.0/dotnet-vulncheck_0.4.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
@@ -398,7 +405,7 @@ One package, one binary. The flow is `main → scan → dotnet / assets → grap
 | `assets.go` | Reads `project.assets.json`. |
 | `graph.go` | Builds the resolved dependency graph and finds the paths. |
 | `report.go` | JSON report types and severity handling. |
-| `summary.go` | The human-readable summary written to stderr. |
+| `summary.go` | The human-readable summary and the `--fail-on` verdict. |
 | `color.go` | Severity colors, and when to use them. `color_windows.go` and `color_other.go` detect the terminal. |
 
 Each file has a matching `_test.go`, except the two platform files, which

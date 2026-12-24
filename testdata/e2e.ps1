@@ -15,6 +15,13 @@ function Assert($condition, $message) {
 & $Tool $sample --fail-on high --output $report
 Assert ($LASTEXITCODE -eq 1) "expected exit code 1 (High vulnerabilities found), got $LASTEXITCODE"
 
+# stdout has the summary and the verdict only: no JSON, no progress, no colors.
+$stdout = (& $Tool $sample --no-restore --fail-on high 2>$null) -join "`n"
+Assert ($LASTEXITCODE -eq 1) "expected exit code 1 without --output, got $LASTEXITCODE"
+Assert ($stdout -match 'Start with these 1 package') "the summary is missing from stdout: $stdout"
+Assert ($stdout.EndsWith('failed: found High vulnerabilities (--fail-on high)')) "the verdict is not the last line: $stdout"
+Assert ($stdout -notmatch '"projects"|listing vulnerable|\x1b') "stdout has JSON, progress or color codes: $stdout"
+
 # A source without vulnerability data must not look like a clean result.
 $feed = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-feed-$PID"
 New-Item -ItemType Directory $feed | Out-Null

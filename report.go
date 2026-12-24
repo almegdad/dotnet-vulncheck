@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
 	"iter"
 	"net/url"
 	"os"
@@ -146,17 +145,12 @@ func (p *Package) highestSeverity() severity {
 	return highest
 }
 
-func writeReport(r *Report, path string, stdout io.Writer) error {
+func writeReport(r *Report, path string) error {
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
-	if path == "" {
-		_, err = stdout.Write(data)
-		return err
-	}
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // severity orders NuGet advisory severities so they can be compared with --fail-on.

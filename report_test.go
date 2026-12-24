@@ -73,8 +73,12 @@ func TestReportKeepsDotnetFieldsAndAddsPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var out strings.Builder
-	if err := writeReport(report, "", &out); err != nil {
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := writeReport(report, path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
@@ -83,28 +87,8 @@ func TestReportKeepsDotnetFieldsAndAddsPaths(t *testing.T) {
 		`"topLevelDependency": [`,
 		`"dependencyGraph": [`,
 	} {
-		if !strings.Contains(out.String(), want) {
+		if !strings.Contains(string(data), want) {
 			t.Errorf("report is missing %s", want)
 		}
-	}
-}
-
-func TestWriteReportToFile(t *testing.T) {
-	report, _ := loadFixtures(t)
-	path := filepath.Join(t.TempDir(), "report.json")
-
-	var stdout strings.Builder
-	if err := writeReport(report, path, &stdout); err != nil {
-		t.Fatal(err)
-	}
-	if stdout.Len() != 0 {
-		t.Error("nothing should be written to stdout when a path is given")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), `"id": "Deep.Vuln"`) {
-		t.Error("report file is missing Deep.Vuln")
 	}
 }

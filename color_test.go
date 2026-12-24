@@ -12,7 +12,7 @@ func TestSeverityText(t *testing.T) {
 		severity severity
 		want     string
 	}{
-		{severityCritical, "\x1b[31mCritical\x1b[0m"},
+		{severityCritical, "\x1b[91mCritical\x1b[0m"},
 		{severityHigh, "\x1b[31mHigh\x1b[0m"},
 		{severityModerate, "\x1b[33mModerate\x1b[0m"},
 		{severityLow, "Low"},

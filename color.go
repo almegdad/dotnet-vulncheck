@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	ansiRed    = "\x1b[31m"
-	ansiYellow = "\x1b[33m"
-	ansiReset  = "\x1b[0m"
+	ansiBrightRed = "\x1b[91m"
+	ansiRed       = "\x1b[31m"
+	ansiYellow    = "\x1b[33m"
+	ansiReset     = "\x1b[0m"
 )
 
 // startColor reports whether w can show colors, and returns a function that puts
@@ -22,11 +23,14 @@ func startColor(w io.Writer) (color bool, restore func()) {
 	return enableTerminalColor(f)
 }
 
-// severityText returns the severity's name, in red for critical and high and in
-// yellow for moderate. The name is always there, so color is never the only sign.
+// severityText returns the severity's name, in bright red for critical, red for
+// high and yellow for moderate. The name is always there, so color is never the
+// only sign.
 func severityText(s severity, color bool) string {
 	switch {
-	case color && s >= severityHigh:
+	case color && s == severityCritical:
+		return ansiBrightRed + s.String() + ansiReset
+	case color && s == severityHigh:
 		return ansiRed + s.String() + ansiReset
 	case color && s == severityModerate:
 		return ansiYellow + s.String() + ansiReset

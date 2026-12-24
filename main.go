@@ -45,8 +45,8 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run keeps stdout for the JSON report only, so it can be piped; progress,
-// warnings and the summary go to stderr.
+// run writes the result to stdout: the summary and the --fail-on verdict.
+// Progress, warnings and errors go to stderr, and the JSON report only to a file.
 func run(args []string, stdout, stderr io.Writer) int {
 	opts, err := parseOptions(args, stderr)
 	switch {
@@ -79,22 +79,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
-	if err := writeReport(report, opts.output, stdout); err != nil {
-		fmt.Fprintln(stderr, "error: writing report:", err)
-		return exitError
-	}
 	if opts.output != "" {
+		if err := writeReport(report, opts.output); err != nil {
+			fmt.Fprintln(stderr, "error: writing report:", err)
+			return exitError
+		}
 		logf("report written to %s", opts.output)
 	}
-	color, restore := startColor(stderr)
-	printSummary(stderr, report, color)
+	color, restore := startColor(stdout)
+	printSummary(stdout, report, color)
 	restore()
 
 	if scanErr != nil {
 		fmt.Fprintln(stderr, "error:", scanErr)
 		return exitError
 	}
-	if opts.failOn != severityNone && report.highestSeverity() >= opts.failOn {
+	if opts.failOn == severityNone {
+		return exitOK
+	}
+	highest := report.highestSeverity()
+	printVerdict(stdout, highest, opts.failOn)
+	if highest >= opts.failOn {
 		return exitVulnerable
 	}
 	return exitOK
@@ -106,7 +111,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 
 	fs := flag.NewFlagSet("dotnet-vulncheck", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&opts.output, "output", "", "write the JSON report to this `file` instead of stdout")
+	fs.StringVar(&opts.output, "output", "", "also write a JSON report, with the full dependency paths, to this `file`")
 	fs.StringVar(&opts.nugetConfig, "nuget-config", "", "NuGet.config `file` to use for restore and the vulnerability lookup (default: the repository's own)")
 	fs.Func("source", "package source `url` used for the vulnerability lookup; repeatable (e.g. https://api.nuget.org/v3/index.json)", func(s string) error {
 		opts.sources = append(opts.sources, s)
