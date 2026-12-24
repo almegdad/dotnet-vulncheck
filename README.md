@@ -8,10 +8,10 @@ each one in**, and tells you **what to fix first**.
 ![dotnet vulncheck output: the vulnerable packages of each project, the versions that fix them, and what to fix first](docs/screenshot.png)
 
 <details>
-<summary>The same output as text</summary>
+<summary>The same result as plain text, as in a file or CI log (no colors or links)</summary>
 
 ```text
-> dotnet vulncheck
+C:\src\Shop> dotnet vulncheck
 using .NET SDK 11.0.100
 restoring C:\src\Shop\Shop.slnx
 listing vulnerable packages
