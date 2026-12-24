@@ -132,44 +132,29 @@ But your projects never mention `System.Text.Json`. It is a **transitive** packa
 of your packages needs it, perhaps several levels down. The warning does not say which
 one, so you do not know what to upgrade. This tool shows it for every finding at once.
 
-It uses the same vulnerability data as the dotnet commands, so it does not find more. It
-helps with what comes next.
+It is a thin layer over Microsoft's own `dotnet` commands. They find the vulnerable
+packages; this tool adds where each one comes from, which version fixes it, and what to
+fix first.
 
 <details>
-<summary>Do I need this, or are the dotnet commands enough?</summary>
+<summary>Compare with NuGet Audit, <code>dotnet nuget why</code>, Visual Studio and security scanners</summary>
 
 | | dotnet commands | dotnet-vulncheck |
 |---|---|---|
-| Find vulnerable packages | Yes | Yes, the same ones |
+| Find vulnerable packages | Yes | Yes, with the same commands and data |
 | Which dependency brings each one in | `dotnet nuget why`, one package at a time | Shown for every package |
+| Which version fixes it | On the advisory's page | Shown for every package |
 | What to fix first | You work it out | A short list, worst first |
-| Which version fixes it | On the advisory's page; `dotnet package update --vulnerable` upgrades for you | Shown for every package |
 | Fail a build by severity | NuGet Audit settings, with warnings as errors | `--fail-on high` |
-| Your sources have no vulnerability data | Looks like a clean result | Checks nuget.org instead, or reports an error |
-| Support | Microsoft, already installed | One maintainer, a separate download |
+| Your sources have no vulnerability data | Can look like a clean result | Checks nuget.org instead, or reports an error |
 
-**Use it** when a solution has many transitive findings, or a security scanner gave you
-a long list.
-
-**You do not need it** for a small project with mostly direct dependencies.
-`dotnet restore` already warns about those.
-
-**It is not a complete security check.** It covers known vulnerabilities in NuGet
-packages, not your own code, containers or secrets.
-
-</details>
-
-<details>
-<summary>Compare with NuGet Audit, <code>dotnet nuget why</code>, Visual Studio and other tools</summary>
-
-| Tool | How it compares |
-|------|-----------------|
-| NuGet Audit (`dotnet restore`) | Built in. Warns about vulnerable packages, including transitive ones when `NuGetAuditMode` is `all` (the default for `net10.0` and later), but not which dependency brings them in. |
-| `dotnet nuget why` | Built in. Shows the paths to one package per run, as text. |
-| Visual Studio NuGet Package Manager | Shows "Transitively referenced version … by …" in a tooltip, so you hover over each vulnerable package one by one. Interactive only, so it cannot run in CI. |
-| [NuGetTransitiveScanner](https://github.com/JackOulund/nuget-dependency-scanner) | dotnet tool that shows the full chain for each vulnerable package, with JSON and SARIF output. Looks up advisories itself (GitHub Advisory Database, OSS Index). |
-| [Willow](https://github.com/Cellcote/willow) | dotnet tool for pruning package references. `willow why <package>` shows the paths to one package across a solution; `--vulnerable` checks packages against OSV.dev. |
-| Snyk, JFrog Xray, GitHub Advanced Security | Commercial scanners that show how each vulnerable package is introduced. Need an account or a paid plan. |
+- **NuGet Audit** warns during `dotnet restore`. Keep it on: the two work well together.
+  For a small project with mostly direct dependencies, its warnings are often enough.
+- **Visual Studio** shows what brings a package in as a tooltip, one package at a time,
+  and not in CI.
+- **Security scanners** such as Snyk, JFrog Xray and GitHub Advanced Security also cover
+  other things, such as your own code or containers. This tool covers known
+  vulnerabilities in NuGet packages, and helps you clear the NuGet part of their reports.
 
 </details>
 
