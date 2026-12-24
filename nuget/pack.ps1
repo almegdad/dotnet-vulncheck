@@ -18,10 +18,10 @@ $Output = (Resolve-Path $Output).Path
 
 function Pack($packageId, $type, $settings, $folder, $binary) {
 	$dir = Join-Path $work $packageId
-	$content = New-Item -ItemType Directory -Force (Join-Path $dir "tools/any/$folder")
+	$content = New-Item -ItemType Directory -Force (Join-Path $dir "tools/$folder")
 	Set-Content (Join-Path $content 'DotnetToolSettings.xml') $settings
 	if ($binary) { Copy-Item $binary (Join-Path $content (Split-Path $binary -Leaf)) }
-	$files = (Get-ChildItem $content | ForEach-Object { "    <file src=`"tools/any/$folder/$($_.Name)`" target=`"tools/any/$folder/$($_.Name)`" />" }) -join "`n"
+	$files = (Get-ChildItem $content | ForEach-Object { "    <file src=`"tools/$folder/$($_.Name)`" target=`"tools/$folder/$($_.Name)`" />" }) -join "`n"
 	Copy-Item (Join-Path $root 'README.md'), (Join-Path $PSScriptRoot 'pack.csproj') $dir
 	Set-Content (Join-Path $dir 'package.nuspec') @"
 <?xml version="1.0" encoding="utf-8"?>
@@ -50,13 +50,15 @@ $files
 
 try {
 	$rids = $Binaries.Keys | Sort-Object
+	# Not "any" for the binaries: on Apple silicon and Windows on ARM, the SDK takes that
+	# for an old .NET version and downloads an x64 launcher that is not needed.
 	foreach ($rid in $rids) {
 		$binary = $Binaries[$rid]
 		Pack "$id.$rid" 'DotnetToolRidPackage' @"
 <DotNetCliTool Version="2">
   <Commands><Command Name="$id" EntryPoint="$(Split-Path $binary -Leaf)" Runner="executable" /></Commands>
 </DotNetCliTool>
-"@ $rid $binary
+"@ "net10.0/$rid" $binary
 	}
 	Pack $id 'DotnetTool' @"
 <DotNetCliTool Version="2">
@@ -65,7 +67,7 @@ try {
 $(($rids | ForEach-Object { "    <RuntimeIdentifierPackage RuntimeIdentifier=`"$_`" Id=`"$id.$_`" />" }) -join "`n")
   </RuntimeIdentifierPackages>
 </DotNetCliTool>
-"@ 'any'
+"@ 'any/any'
 }
 finally {
 	Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
