@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
-var errNoVulnerabilityData = errors.New("cannot confirm the result: nothing was found, but nuget.org was not checked for vulnerabilities.\nAdd --source https://api.nuget.org/v3/index.json")
+var errNoVulnerabilityData = errors.New("cannot confirm the result: nothing was found, but nuget.org was not checked for vulnerabilities\nhint: add --source https://api.nuget.org/v3/index.json")
 
 // scan restores the input, lists vulnerable packages with the .NET SDK, and adds
 // dependency paths to every vulnerable transitive package.
@@ -50,7 +51,9 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 		if err != nil {
 			logf("warning: cannot read the settings of %s, so NuGetAuditSuppress is not applied: %v", project.Path, err)
 		}
-		project.ignore(settings.suppressed)
+		if !opts.includeSuppressed {
+			project.ignore(settings.suppressed)
+		}
 		if !project.hasVulnerableTransitivePackages() {
 			continue
 		}
@@ -65,6 +68,12 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 		if err := annotate(project, assets, opts.maxPaths, logf); err != nil {
 			project.Error = err.Error()
 			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
+		}
+	}
+	if !opts.noFixes && report.highestSeverity() != severityNone {
+		logf("looking up fixed versions on api.osv.dev (--no-fixes to skip)")
+		if err := report.addFixedVersions(ctx, http.DefaultClient, osvURL); err != nil {
+			logf("warning: some fixed versions are unknown: %v", err)
 		}
 	}
 	return report, errors.Join(errs...)
@@ -100,6 +109,10 @@ func annotate(project *Project, assets *assetsFile, maxPaths int, logf func(stri
 			pkg.TopLevelDependency = g.topLevelDependencies(node)
 			pkg.DependencyGraph = g.pathsTo(node, maxPaths)
 			pkg.rootPackages = g.rootPackages(node)
+			pkg.broughtInBy = nil
+			for _, top := range pkg.TopLevelDependency {
+				pkg.broughtInBy = append(pkg.broughtInBy, g.displayName(top))
+			}
 		}
 	}
 	return errors.Join(errs...)

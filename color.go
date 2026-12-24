@@ -11,6 +11,7 @@ const (
 	ansiBold      = "\x1b[1m"
 	ansiDim       = "\x1b[2m"
 	ansiRed       = "\x1b[31m"
+	ansiGreen     = "\x1b[32m"
 	ansiYellow    = "\x1b[33m"
 	ansiBrightRed = "\x1b[91m"
 	ansiReset     = "\x1b[0m"
@@ -41,6 +42,24 @@ func severityText(s severity, color bool) string {
 	default:
 		return s.String()
 	}
+}
+
+func greenText(text string, color bool) string {
+	if !color {
+		return text
+	}
+	return ansiGreen + text + ansiReset
+}
+
+// boldHints makes the lines that start with "hint:" bold, because they say what to do.
+func boldHints(text string, color bool) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "hint:") {
+			lines[i] = boldText(line, color)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func boldText(text string, color bool) string {

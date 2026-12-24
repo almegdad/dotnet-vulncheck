@@ -76,6 +76,15 @@ func (g *graph) topLevelDependencies(target string) []string {
 	return g.topLevelLeadingTo(g.ancestors(target))
 }
 
+// displayName returns the node as "Name/Version", or "Name (project)" for a project
+// reference, whose version says nothing about what to upgrade.
+func (g *graph) displayName(node string) string {
+	if name, _, _ := strings.Cut(node, "/"); g.projects[node] {
+		return name + " (project)"
+	}
+	return node
+}
+
 // rootPackages returns the packages through which target enters the solution: the
 // first package on each path from the project, looking past project references,
 // which cannot be upgraded. It is target itself when a project references it.

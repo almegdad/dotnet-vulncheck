@@ -12,11 +12,11 @@ func TestSummaryShowsWhatBringsEachPackageIn(t *testing.T) {
 	}
 
 	var out strings.Builder
-	printSummary(&out, report, false)
+	printSummary(&out, report, false, false)
 	want := "\nVulnerable packages (2)\n-----------------------\n" +
-		"  App.csproj [net8.0-windows]\n" +
-		"    Direct.Vuln 1.0.0 (High): direct dependency\n" +
-		"    Deep.Vuln 2.1.0 (Moderate): brought in by Wrapper/3.0.0\n"
+		"  App.csproj [net8.0-windows] (1 direct, 1 transitive):\n" +
+		"    - Direct.Vuln 1.0.0 (High): direct dependency\n" +
+		"    - Deep.Vuln 2.1.0 (Moderate): brought in by Wrapper/3.0.0\n"
 	if out.String() != want {
 		t.Errorf("summary =\n%s\nwant\n%s", out.String(), want)
 	}
@@ -26,7 +26,7 @@ func TestSummaryUnknownOrigin(t *testing.T) {
 	report, _ := loadFixtures(t) // not annotated, as when the assets file could not be read
 
 	var out strings.Builder
-	printSummary(&out, report, false)
+	printSummary(&out, report, false, false)
 	if want := "Deep.Vuln 2.1.0 (Moderate): brought in by: unknown (see warnings)"; !strings.Contains(out.String(), want) {
 		t.Errorf("summary is missing %q:\n%s", want, out.String())
 	}
@@ -34,7 +34,7 @@ func TestSummaryUnknownOrigin(t *testing.T) {
 
 func TestSummaryNoVulnerablePackages(t *testing.T) {
 	var out strings.Builder
-	printSummary(&out, &Report{Projects: []Project{{Path: "C:/repo/Clean/Clean.csproj"}}}, false)
+	printSummary(&out, &Report{Projects: []Project{{Path: "C:/repo/Clean/Clean.csproj"}}}, false, false)
 	if got, want := out.String(), "no vulnerable packages found\n"; got != want {
 		t.Errorf("summary = %q, want %q", got, want)
 	}
@@ -59,11 +59,11 @@ func TestSummaryStartsWithRootCauses(t *testing.T) {
 	}}
 
 	var out strings.Builder
-	printSummary(&out, report, false)
-	want := "\nStart with these packages (3)\n-----------------------------\n" +
-		"  Mail 1.0.0 (Moderate): vulnerable itself, and brings in 2 more: 2 High\n" +
-		"  Mapper 1.0.0 (High): vulnerable itself\n" +
-		"  Log 2.0.0: brings in 1 vulnerable package: 1 High\n"
+	printSummary(&out, report, false, false)
+	want := "\nFix these first (3 causes, 4 vulnerable packages)\n-------------------------------------------------\n" +
+		"  Mail 1.0.0 (High)\n    Why: vulnerable itself, and brings in 2 others\n    Fix: upgrade it, then run this again\n\n" +
+		"  Mapper 1.0.0 (High)\n    Why: vulnerable itself\n    Fix: upgrade it, then run this again\n\n" +
+		"  Log 2.0.0 (High)\n    Why: brings in Json 1.0.0\n    Fix: upgrade it, then run this again\n"
 	if !strings.HasSuffix(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to end with\n%s", out.String(), want)
 	}
@@ -125,14 +125,14 @@ func TestSummaryListsIgnoredPackages(t *testing.T) {
 
 	report.Projects[0].ignore([]string{"https://github.com/advisories/GHSA-1", "https://github.com/advisories/GHSA-3"})
 	var out strings.Builder
-	printSummary(&out, report, false)
+	printSummary(&out, report, false, false)
 	want := "\nVulnerable packages (1)\n-----------------------\n" +
-		"  App.csproj [net8.0]\n" +
-		"    Both 1.0.0 (Low): direct dependency\n" +
+		"  App.csproj [net8.0] (1 direct):\n" +
+		"    - Both 1.0.0 (Low): direct dependency\n" +
 		"\nIgnored by NuGetAuditSuppress (2)\n---------------------------------\n" +
-		"  App.csproj [net8.0]\n" +
-		"    Both 1.0.0 (Critical): GHSA-1\n" +
-		"    Only 2.0.0 (High): GHSA-3\n"
+		"  App.csproj [net8.0]:\n" +
+		"    - Both 1.0.0 (Critical): GHSA-1\n" +
+		"    - Only 2.0.0 (High): GHSA-3\n"
 	if out.String() != want {
 		t.Errorf("summary =\n%s\nwant\n%s", out.String(), want)
 	}
@@ -142,7 +142,7 @@ func TestSummaryListsIgnoredPackages(t *testing.T) {
 
 	report.Projects[0].ignore([]string{"https://github.com/advisories/GHSA-1", "https://github.com/advisories/GHSA-2", "https://github.com/advisories/GHSA-3"})
 	out.Reset()
-	printSummary(&out, report, false)
+	printSummary(&out, report, false, false)
 	if want := "no vulnerable packages found, except 2 ignored\n\nIgnored by NuGetAuditSuppress (2)\n"; !strings.HasPrefix(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to start with\n%s", out.String(), want)
 	}
@@ -177,14 +177,136 @@ func TestSeverityLabelLimitsLinks(t *testing.T) {
 	}
 }
 
-func TestSeverityCountsWorstFirst(t *testing.T) {
-	c := &rootCause{name: "Core/1.0.0", bringsIn: map[string]severity{
-		"a": severityModerate, "b": severityHigh, "c": severityCritical, "d": severityHigh, "e": severityLow,
-	}}
-	if got, want := c.describe(false), "Core 1.0.0: brings in 5 vulnerable packages: 1 Critical, 2 High, 1 Moderate, 1 Low"; got != want {
-		t.Errorf("describe = %q, want %q", got, want)
+func TestRootCauseWhyAndFix(t *testing.T) {
+	version, none := "2.0.0", ""
+	pkg := func(id string, fix *string) *uniquePackage {
+		return &uniquePackage{id: id, version: "1.0.0", packages: []*Package{{FixedVersion: fix}}}
 	}
-	if got := c.describe(true); strings.Contains(got, "advisory") {
-		t.Errorf("a group must not have advisory links: %q", got)
+	tests := []struct {
+		name     string
+		own      *uniquePackage
+		bringsIn []*uniquePackage
+		why, fix string
+	}{
+		{"itself", pkg("Top", &version), nil, "vulnerable itself", "upgrade to 2.0.0 or later"},
+		{"itself, no fix", pkg("Top", &none), nil, "vulnerable itself", "no fixed version yet, see the advisory for a workaround"},
+		{"itself, not looked up", pkg("Top", nil), nil, "vulnerable itself", "upgrade it, then run this again"},
+		{"itself and one", pkg("Top", &version), []*uniquePackage{pkg("A", &version)}, "vulnerable itself, and brings in A 1.0.0", "upgrade to 2.0.0 or later, then run this again"},
+		{"itself and more", pkg("Top", &version), []*uniquePackage{pkg("A", nil), pkg("B", nil)}, "vulnerable itself, and brings in 2 others", "upgrade to 2.0.0 or later, then run this again"},
+		{"one", nil, []*uniquePackage{pkg("A", &version)}, "brings in A 1.0.0", "upgrade it, or add A 2.0.0 yourself"},
+		{"one, no fix", nil, []*uniquePackage{pkg("A", &none)}, "brings in A 1.0.0", "upgrade it, then run this again"},
+		{"more", nil, []*uniquePackage{pkg("A", &version), pkg("B", &version)}, "brings in 2 vulnerable packages", "upgrade it, or add the fixed versions above yourself"},
+		{"more, one without a fix", nil, []*uniquePackage{pkg("A", &version), pkg("B", &none)}, "brings in 2 vulnerable packages", "upgrade it, then run this again"},
+	}
+	for _, tt := range tests {
+		c := &rootCause{own: tt.own, bringsIn: map[string]*uniquePackage{}}
+		for _, p := range tt.bringsIn {
+			c.bringsIn[p.key()] = p
+		}
+		if got := c.why(); got != tt.why {
+			t.Errorf("%s: why = %q, want %q", tt.name, got, tt.why)
+		}
+		if got := c.fix(false); got != tt.fix {
+			t.Errorf("%s: fix = %q, want %q", tt.name, got, tt.fix)
+		}
+	}
+}
+
+func TestCausesCountOnlyExplainedPackages(t *testing.T) {
+	vulnerable := func(id string, roots ...string) Package {
+		return Package{ID: id, ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High"}}, rootPackages: roots}
+	}
+	report := &Report{Projects: []Project{{Path: "App.csproj", Frameworks: []Framework{{Framework: "net8.0",
+		TransitivePackages: []Package{vulnerable("A", "Top/1.0.0"), vulnerable("B", "Top/1.0.0"), vulnerable("NoPath")},
+	}}}}}
+	var out strings.Builder
+	printSummary(&out, report, false, false)
+	if want := "\nFix these first (1 cause, 2 vulnerable packages)\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("summary =\n%s\nwant it to contain %q", out.String(), want)
+	}
+}
+
+func TestDependencyKind(t *testing.T) {
+	vulnerable := func(id string, roots ...string) Package {
+		return Package{ID: id, ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High"}}, rootPackages: roots}
+	}
+	report := &Report{Projects: []Project{
+		{Path: "Lib.csproj", Frameworks: []Framework{{TopLevelPackages: []Package{vulnerable("Direct"), vulnerable("Both")}}}},
+		{Path: "App.csproj", Frameworks: []Framework{{TransitivePackages: []Package{
+			vulnerable("direct", "Direct/1.0.0"), // only through Lib, a project
+			vulnerable("Both", "Top/1.0.0"),
+			vulnerable("Transitive", "Top/1.0.0"),
+		}}}},
+	}}
+	for _, p := range report.uniquePackages() {
+		if got := p.dependency(); got != strings.ToLower(p.id) {
+			t.Errorf("%s: dependency = %q", p.id, got)
+		}
+	}
+}
+
+func TestSummaryShowsFixes(t *testing.T) {
+	fixed, none := "4.16.0", ""
+	vulnerable := func(id, severity string, fix *string) Package {
+		return Package{ID: id, ResolvedVersion: "1.0.0", FixedVersion: fix, Vulnerabilities: []Vulnerability{{Severity: severity, AdvisoryURL: "https://example.com/" + id}}}
+	}
+	packages := []Package{vulnerable("Mail", "Moderate", &fixed), vulnerable("Mapper.Long", "High", &none), vulnerable("Json", "Low", nil)}
+	report := &Report{Projects: []Project{
+		{Path: "A.csproj", Frameworks: []Framework{{Framework: "net8.0", TopLevelPackages: packages}}},
+		{Path: "B.csproj", Frameworks: []Framework{{Framework: "net8.0", TopLevelPackages: packages[:1]}}},
+	}}
+
+	var out strings.Builder
+	printSummary(&out, report, true, false)
+	want := "\nFixed versions (1 of 3)\n-----------------------\n" +
+		"  Package      Dependency  Version  Fixed in  Severity\n" +
+		"  Mapper.Long  direct      1.0.0    none yet  High\n" +
+		"  Mail         direct      1.0.0    4.16.0    Moderate\n" +
+		"  Json         direct      1.0.0    unknown   Low\n"
+	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "Vulnerable packages (3 unique, 4 in total)\n") {
+		t.Errorf("summary =\n%s\nwant it to contain\n%s", out.String(), want)
+	}
+
+	out.Reset()
+	printSummary(&out, report, true, true)
+	if got := out.String(); strings.Count(got, ansiGreen) != 2 || !strings.Contains(got, ansiGreen+"4.16.0"+ansiReset+"    ") || !strings.Contains(got, "upgrade to "+ansiGreen+"4.16.0"+ansiReset) {
+		t.Errorf("only the fixed version, in both sections, should be green:\n%q", got)
+	}
+}
+
+func TestSummaryListsWorstSeverityFirstInEachProject(t *testing.T) {
+	vulnerable := func(id, severity string) Package {
+		return Package{ID: id, ResolvedVersion: "1.0.0", broughtInBy: []string{"Top/1.0.0"}, Vulnerabilities: []Vulnerability{{Severity: severity, AdvisoryURL: "https://example.com/" + id}}}
+	}
+	report := &Report{Projects: []Project{
+		{Path: "A.csproj", Frameworks: []Framework{{Framework: "net8.0",
+			TopLevelPackages:   []Package{vulnerable("DirectLow", "Low"), vulnerable("DirectHigh", "High")},
+			TransitivePackages: []Package{vulnerable("AnyHigh", "High"), vulnerable("Worst", "Critical")},
+		}}},
+		{Path: "other/A.csproj", Frameworks: []Framework{{Framework: "net8.0", // the same name, but another project
+			TopLevelPackages: []Package{vulnerable("Second", "Critical")},
+		}}},
+	}}
+	want := "  A.csproj [net8.0] (2 direct, 2 transitive):\n" +
+		"    - Worst 1.0.0 (Critical): brought in by Top/1.0.0\n" +
+		"    - DirectHigh 1.0.0 (High): direct dependency\n" +
+		"    - AnyHigh 1.0.0 (High): brought in by Top/1.0.0\n" +
+		"    - DirectLow 1.0.0 (Low): direct dependency\n" +
+		"\n  A.csproj [net8.0] (1 direct):\n" +
+		"    - Second 1.0.0 (Critical): direct dependency\n"
+	var out strings.Builder
+	printSummary(&out, report, false, false)
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("summary =\n%s\nwant it to contain\n%s", out.String(), want)
+	}
+	if strings.Contains(out.String(), "Fixed versions") {
+		t.Error("--no-fixes should leave out the fixed versions")
+	}
+
+	report.Projects[0].ignore([]string{"https://example.com/DirectLow", "https://example.com/Worst"})
+	out.Reset()
+	printSummary(&out, report, false, false)
+	if want := "    - Worst 1.0.0 (Critical): Worst\n    - DirectLow 1.0.0 (Low): DirectLow\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("ignored packages are not worst first:\n%s", out.String())
 	}
 }

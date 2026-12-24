@@ -120,3 +120,15 @@ func TestGraphRootPackagesLookPastProjects(t *testing.T) {
 		t.Errorf("rootPackages(Mail) = %v, want %v", got, want)
 	}
 }
+
+func TestGraphDisplayNameHidesProjectVersions(t *testing.T) {
+	g := newGraph("root", map[string]assetsLibrary{
+		"Lib/0.0.1-20260101-0630": {Type: "project"},
+		"Mail/1.0.0-beta1":        {Type: "package"},
+	}, nil)
+	for node, want := range map[string]string{"Lib/0.0.1-20260101-0630": "Lib (project)", "Mail/1.0.0-beta1": "Mail/1.0.0-beta1"} {
+		if got := g.displayName(node); got != want {
+			t.Errorf("displayName(%s) = %q, want %q", node, got, want)
+		}
+	}
+}

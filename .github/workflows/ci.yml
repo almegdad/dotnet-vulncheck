@@ -52,6 +52,11 @@ jobs:
         shell: pwsh
         run: ./testdata/e2e.ps1 -Tool ./dotnet-vulncheck
 
+      - name: dotnet tool install
+        if: matrix.dotnet == '10.0.x' || matrix.dotnet == '11.0.x' # older SDKs do not support these packages
+        shell: pwsh
+        run: ./testdata/tool-install.ps1 -Tool ./dotnet-vulncheck
+
   # On a version tag, after all tests pass: build every platform and publish a GitHub release.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -69,6 +74,10 @@ jobs:
           go-version: stable # releases get the latest Go security fixes
           check-latest: true
           cache: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x # for the NuGet tool packages
 
       - name: Build
         run: |
@@ -89,6 +98,16 @@ jobs:
               tar -czf "$dist/$name.tar.gz" -C "$dir" "$exe" LICENSE README.md
             fi
           done
+          # The packages for "dotnet tool install". They are not published to nuget.org here.
+          VERSION="$version" DIST="$dist" pwsh -NoProfile -Command '
+            $binaries = @{}
+            foreach ($p in @{ linux = "linux"; darwin = "osx"; windows = "win" }.GetEnumerator()) {
+              foreach ($a in @{ amd64 = "x64"; arm64 = "arm64" }.GetEnumerator()) {
+                $exe = if ($p.Key -eq "windows") { "dotnet-vulncheck.exe" } else { "dotnet-vulncheck" }
+                $binaries["$($p.Value)-$($a.Value)"] = "$env:RUNNER_TEMP/dotnet-vulncheck_$($env:VERSION)_$($p.Key)_$($a.Key)/$exe"
+              }
+            }
+            ./nuget/pack.ps1 -Version $env:VERSION -Binaries $binaries -Output $env:DIST'
           (cd "$dist" && sha256sum * > checksums.txt)
 
           got=$("$RUNNER_TEMP/dotnet-vulncheck_${version}_linux_amd64/dotnet-vulncheck" --version)

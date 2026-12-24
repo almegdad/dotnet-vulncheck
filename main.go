@@ -30,15 +30,17 @@ const (
 var errUsage = errors.New("invalid usage")
 
 type options struct {
-	input       string
-	output      string
-	nugetConfig string
-	sources     []string
-	noRestore   bool
-	maxPaths    int
-	failOn      severity
-	timeout     time.Duration
-	version     bool
+	input             string
+	includeSuppressed bool
+	noFixes           bool
+	output            string
+	nugetConfig       string
+	sources           []string
+	noRestore         bool
+	maxPaths          int
+	failOn            severity
+	timeout           time.Duration
+	version           bool
 }
 
 func main() {
@@ -81,7 +83,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	report, scanErr := scan(ctx, opts, logf)
 	if report == nil {
-		fmt.Fprintln(stderr, "error:", scanErr)
+		fmt.Fprintln(stderr, "error:", boldHints(scanErr.Error(), stderrColor))
 		return exitError
 	}
 
@@ -94,10 +96,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	color, restore := startColor(stdout)
 	defer restore()
-	printSummary(stdout, report, color)
+	printSummary(stdout, report, !opts.noFixes, color)
 
 	if scanErr != nil {
-		fmt.Fprintln(stderr, "error:", scanErr)
+		fmt.Fprintln(stderr, "error:", boldHints(scanErr.Error(), stderrColor))
 		return exitError
 	}
 	if opts.failOn == severityNone {
@@ -126,6 +128,8 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.BoolVar(&opts.noRestore, "no-restore", false, "skip 'dotnet restore'; project.assets.json files must already exist")
 	fs.IntVar(&opts.maxPaths, "max-paths", 5, "maximum dependency paths shown per top-level dependency, shortest first; 0 shows all")
 	fs.StringVar(&failOn, "fail-on", "none", "exit with code 1 if a vulnerability of this `severity` or higher is found: none, low, moderate, high, critical")
+	fs.BoolVar(&opts.noFixes, "no-fixes", false, "do not look up which versions fix the vulnerable packages; the lookup sends only advisory IDs to api.osv.dev")
+	fs.BoolVar(&opts.includeSuppressed, "include-suppressed", false, "treat advisories in NuGetAuditSuppress like any others")
 	fs.DurationVar(&opts.timeout, "timeout", 0, "stop after this `duration`, e.g. 10m; 0 means no limit")
 	fs.BoolVar(&opts.version, "version", false, "show the tool version and exit")
 	fs.Usage = func() { printUsage(fs) }

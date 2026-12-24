@@ -88,7 +88,7 @@ func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, 
 	out, runErr := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
 	report, err := parseVulnerable(out, runErr)
 	if err != nil && strings.Contains(err.Error(), "401") {
-		err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so --source https://api.nuget.org/v3/index.json avoids private feeds", err)
+		err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so add --source https://api.nuget.org/v3/index.json to avoid private feeds", err)
 	}
 	return report, err
 }

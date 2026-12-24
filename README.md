@@ -6,43 +6,64 @@ Finds vulnerable NuGet packages in a .NET solution and, for every vulnerable
 **transitive** package, tells you **which of your direct dependencies brings it
 in**, so you know what to upgrade.
 
-![dotnet vulncheck output: each vulnerable package in each project, with its severity in color and the direct dependency that brings it in](docs/screenshot.png)
+![dotnet vulncheck output: each vulnerable package in each project, with its severity in color and the direct dependency that brings it in, then the versions that fix them, and what to fix first](docs/screenshot.png)
 
 <details>
 <summary>The same output as text</summary>
 
 ```text
-> dotnet vulncheck --output vulns.json
+> dotnet vulncheck
 using .NET SDK 11.0.100
 restoring C:\src\Shop\Shop.slnx
 listing vulnerable packages
-report written to vulns.json
+looking up fixed versions on api.osv.dev (--no-fixes to skip)
 
-Vulnerable packages (15)
-------------------------
-  Shop.Api.csproj [net8.0]
-    Azure.Identity 1.7.0 (High): brought in by Shop.Infrastructure/1.0.0
-    MailKit 4.7.1.1 (Moderate): brought in by Shop.Infrastructure/1.0.0
-    Microsoft.Data.SqlClient 5.1.1 (High): brought in by Shop.Infrastructure/1.0.0
-    Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Shop.Infrastructure/1.0.0
-    MimeKit 4.7.1 (Moderate): brought in by Shop.Infrastructure/1.0.0
-    System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Shop.Infrastructure/1.0.0
-    System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by Shop.Infrastructure/1.0.0
-    System.Text.Json 8.0.0 (High): brought in by Serilog.AspNetCore/8.0.0, Shop.Infrastructure/1.0.0
-  Shop.Infrastructure.csproj [net8.0]
-    MailKit 4.7.1.1 (Moderate): direct dependency
-    Microsoft.Data.SqlClient 5.1.1 (High): direct dependency
-    Azure.Identity 1.7.0 (High): brought in by Microsoft.Data.SqlClient/5.1.1
-    Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
-    MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
-    System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
-    System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
+Vulnerable packages (8 unique, 15 in total)
+-------------------------------------------
+  Shop.Api.csproj [net8.0] (8 transitive):
+    - Azure.Identity 1.7.0 (High): brought in by Shop.Infrastructure (project)
+    - Microsoft.Data.SqlClient 5.1.1 (High): brought in by Shop.Infrastructure (project)
+    - System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by Shop.Infrastructure (project)
+    - System.Text.Json 8.0.0 (High): brought in by Serilog.AspNetCore/8.0.0, Shop.Infrastructure (project)
+    - MailKit 4.7.1.1 (Moderate): brought in by Shop.Infrastructure (project)
+    - Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Shop.Infrastructure (project)
+    - MimeKit 4.7.1 (Moderate): brought in by Shop.Infrastructure (project)
+    - System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Shop.Infrastructure (project)
 
-Start with these packages (3)
------------------------------
-  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more: 2 High, 2 Moderate
-  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more: 1 High, 1 Moderate
-  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package: 1 High
+  Shop.Infrastructure.csproj [net8.0] (2 direct, 5 transitive):
+    - Microsoft.Data.SqlClient 5.1.1 (High): direct dependency
+    - Azure.Identity 1.7.0 (High): brought in by Microsoft.Data.SqlClient/5.1.1
+    - System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
+    - MailKit 4.7.1.1 (Moderate): direct dependency
+    - Microsoft.IdentityModel.JsonWebTokens 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
+    - MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
+    - System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
+
+Fixed versions (8)
+------------------
+  Package                                Dependency  Version  Fixed in  Severity
+  Azure.Identity                         transitive  1.7.0    1.11.4    High
+  Microsoft.Data.SqlClient               direct      5.1.1    5.1.3     High
+  System.Security.Cryptography.Pkcs      transitive  8.0.0    8.0.2     High
+  System.Text.Json                       transitive  8.0.0    8.0.5     High
+  MailKit                                direct      4.7.1.1  4.16.0    Moderate
+  Microsoft.IdentityModel.JsonWebTokens  transitive  6.24.0   6.34.0    Moderate
+  MimeKit                                transitive  4.7.1    4.15.1    Moderate
+  System.IdentityModel.Tokens.Jwt        transitive  6.24.0   6.34.0    Moderate
+
+Fix these first (3 causes, 8 vulnerable packages)
+-------------------------------------------------
+  Microsoft.Data.SqlClient 5.1.1 (High)
+    Why: vulnerable itself, and brings in 4 others
+    Fix: upgrade to 5.1.3 or later, then run this again
+
+  MailKit 4.7.1.1 (High)
+    Why: vulnerable itself, and brings in 2 others
+    Fix: upgrade to 4.16.0 or later, then run this again
+
+  Serilog.AspNetCore 8.0.0 (High)
+    Why: brings in System.Text.Json 8.0.0
+    Fix: upgrade it, or add System.Text.Json 8.0.5 yourself
 ```
 
 </details>
@@ -57,8 +78,8 @@ Start with these packages (3)
    dotnet vulncheck
    ```
 
-3. Go to "Start with these packages" at the end. It lists the few packages behind all the
-   findings, worst severity first. Upgrade, remove, or report them upstream.
+3. Go to "Fix these first" at the end. It lists the few packages behind the findings,
+   worst severity first, with why each one is there and how to fix it.
 
 The list above it shows every finding. For example:
 
@@ -70,7 +91,46 @@ MimeKit 4.7.1 (Moderate): brought in by MailKit/4.7.1.1
 MailKit.* "direct dependency" means you reference the vulnerable package
 yourself.
 
-To fail a CI build on serious findings, add `--fail-on high`.
+"Fixed versions" shows which version of each package solves its vulnerabilities, and
+whether you reference it yourself (`direct`), other packages bring it in
+(`transitive`), or `both`. To fail a CI build on serious findings, add `--fail-on high`.
+
+> **What it sends:** to find the fixed versions, the tool asks
+> [OSV](https://osv.dev), a free service run by Google. It sends only the IDs of the
+> advisories it found, never package or project names. Add `--no-fixes` to turn
+> this off.
+
+## Fix what it finds
+
+1. Upgrade the packages under "Fix these first". On newer SDKs,
+   `dotnet package update --vulnerable` can upgrade the vulnerable packages you
+   reference yourself.
+2. Run `dotnet vulncheck` again. A new version of a package can still
+   bring in other vulnerable packages, so check instead of assuming.
+3. If a package has no newer version that solves it, reference the vulnerable
+   package directly in your project, with the version under "Fixed in". Then test:
+   the package that brings it in may not expect that version.
+
+For example, `Serilog.AspNetCore` above has no vulnerability of its own, but it brings
+in `System.Text.Json` 8.0.0, which has. If upgrading Serilog.AspNetCore does not
+solve it, add this to the project that uses it:
+
+```xml
+<PackageReference Include="System.Text.Json" Version="8.0.5" />
+```
+
+If "Fixed in" says `none yet`, open the advisory and look for a workaround, or
+replace the package. If you accept the risk for now,
+[ignore the advisory](#ignoring-a-vulnerability); it stays listed.
+
+## Background
+
+The first version was a tool I wrote by hand to clear a security scanner's
+report, which listed vulnerable transitive packages without saying which
+dependency to upgrade. I used it on real projects and to report fixes upstream,
+for example
+[microsoft/ApplicationInsights-Kubernetes#365](https://github.com/microsoft/ApplicationInsights-Kubernetes/issues/365).
+This version is a rewrite of that tool, built with the help of GitHub Copilot.
 
 ## Why use it
 
@@ -82,6 +142,33 @@ To fail a CI build on serious findings, add `--fail-on high`.
   package at a time.
 - **Same data as NuGet Audit.** No account, no token, no separate database.
 - **Ready for CI.** JSON report with the full dependency paths, and exit codes.
+
+<details>
+<summary>Do I need this, or are the dotnet commands enough?</summary>
+
+It does not find more vulnerabilities: it uses the same data as the dotnet
+commands. It helps with what comes next.
+
+| | dotnet commands | dotnet-vulncheck |
+|---|---|---|
+| Find vulnerable packages | Yes | Yes, the same ones |
+| Which dependency brings each one in | `dotnet nuget why`, one package at a time | Shown for every package |
+| Where to start | You work it out | A short list, worst first |
+| Which version fixes it | On the advisory's page; `dotnet package update --vulnerable` upgrades for you | Shown for every package |
+| Fail a build by severity | NuGet Audit settings, with warnings as errors | `--fail-on high` |
+| nuget.org was not checked | Looks like a clean result | An error |
+| Support | Microsoft, already installed | One maintainer, a separate download |
+
+**Use it** when a solution has many transitive findings, or a security scanner
+gave you a long list and you need to know what to upgrade first.
+
+**You do not need it** for a small project with mostly direct dependencies.
+`dotnet restore` already warns about those.
+
+**It is not a complete security check.** It covers known vulnerabilities in NuGet
+packages, not your own code, containers or secrets.
+
+</details>
 
 <details>
 <summary>The problem in detail</summary>
@@ -136,8 +223,7 @@ version.
 - To build from source, run `go build .`.
 - The .NET CLI runs any `dotnet-<name>` executable on `PATH` as `dotnet <name>`,
   so `dotnet vulncheck` and `dotnet-vulncheck` both work.
-- It is a plain executable, not a NuGet tool package, so `dotnet tool install`
-  is not needed.
+- It is a plain executable, so `dotnet tool install` is not needed.
 
 </details>
 
@@ -169,6 +255,8 @@ dotnet vulncheck --no-restore --source https://api.nuget.org/v3/index.json
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `--fail-on <severity>` | `none` | Exit with code 1 if a vulnerability of this severity or higher is found: `none`, `low`, `moderate`, `high`, `critical`. |
+| `--no-fixes` | off | Do not look up which versions fix the vulnerable packages. |
+| `--include-suppressed` | off | Treat advisories in `NuGetAuditSuppress` like any others. |
 | `--output <file>` | none | Also write a JSON report, with the full dependency paths, to this file. |
 | `--no-restore` | off | Skip `dotnet restore`. `project.assets.json` files must already exist. |
 | `--nuget-config <file>` | repository's own | NuGet.config used for the restore and the vulnerability lookup. |
@@ -192,19 +280,38 @@ The summary goes to stdout, so `dotnet vulncheck > result.txt` saves it. Progres
 warnings, and errors go to stderr. The JSON report is written only with
 `--output`.
 
-"Start with these packages" looks past your own projects to the first NuGet package on each
+"Fix these first" looks past your own projects to the first NuGet package on each
 path, and counts each vulnerable package once for the whole solution. Packages are
 sorted by the worst severity, their own or one they bring in, then by how many
 vulnerable packages are behind them. A package
-with several causes counts for each of them. The tool does not check whether a
-newer version exists or fixes the problem. The section is left out when it would
+with several causes counts for each of them. If the paths of a package could not be
+read, the title does not count it. The section is left out when it would
 not be shorter than the list.
 
 In a terminal, the summary shows critical severities in bright red, high in red,
 and moderate in yellow. The word `advisory` after a severity is a link: Ctrl+click
-it (Cmd+click on macOS) to read about the vulnerability. Redirected output has no
-colors or links, and setting the `NO_COLOR` environment
+it (Cmd+click on macOS) to read about the vulnerability. The versions that fix a package are green.
+Redirected output has no colors or links, and setting the `NO_COLOR` environment
 variable turns them off. The JSON report is never colored.
+
+</details>
+
+<details>
+<summary>How the fixed versions are found, and what is sent</summary>
+
+"Fixed in" is the closest later version that none of the package's advisories
+affect. For example, for a package at 14.0.0 with fixes in 15.1.4 and 16.3.0 it is
+15.1.4. It is about that package only, not about the packages it brings in.
+
+- `none yet`: at least one of the advisories has no fixed version.
+- `unknown`: the lookup failed, or its data does not match NuGet's. A warning says
+  why when the lookup failed.
+
+The tool asks `api.osv.dev` for each advisory, and sends only the ID, such as
+`GHSA-7jgj-8wvc-jh57`. It is the only service the tool itself connects to, and only
+when something was found. All lookups together stop after 5 seconds. `HTTPS_PROXY` is respected. A failed lookup
+never changes the findings or the exit code. If your network blocks the service, add
+`--no-fixes` to avoid the wait.
 
 </details>
 
@@ -261,6 +368,9 @@ whose paths could not be computed):
 - `dependencyGraph`: paths from those direct dependencies to the package,
   shortest first, at most `--max-paths` per direct dependency.
 
+- `fixedVersion`: on every vulnerable package, unless `--no-fixes` is given. An empty
+  text means there is no fixed version yet. It is left out when it is unknown.
+
 The vulnerability data is the same as NuGet Audit's. Suppressed advisories stay in
 the report, with `"ignored": true`.
 
@@ -281,6 +391,21 @@ one entry silences both:
 
 Ignored findings do not count for `--fail-on`, but the summary always lists them.
 Other advisories for the same package are still reported.
+
+To check everything, whatever the project files ignore, add
+`--include-suppressed`. Then they count like any other finding.
+
+## Use it from another tool
+
+Run it with `--output` and read the JSON file. That works from any language:
+
+```shell
+dotnet vulncheck --output vulns.json
+```
+
+Exit code 0 means the scan is complete. With 2, the report can be incomplete or
+missing. Use the JSON report instead of the summary, whose text can change between
+versions. The format is under [Exit codes](#exit-codes).
 
 ## CI examples
 
@@ -323,7 +448,7 @@ no Go. Either way works on either CI system.
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.5.0/dotnet-vulncheck_0.5.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.6.0/dotnet-vulncheck_0.6.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
@@ -359,6 +484,7 @@ above, or add nuget.org to `auditSources` in NuGet.config (SDK 9 or later).
 
 ## Limitations
 
+- The macOS binaries are built and released, but have not been tested yet.
 - Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
   has the same packages for this purpose.
 - .NET 10 and later prune packages the framework already provides, so old
@@ -424,6 +550,8 @@ One package, one binary. The flow is `main → scan → dotnet / assets → grap
 | `assets.go` | Reads `project.assets.json`. |
 | `graph.go` | Builds the resolved dependency graph and finds the paths. |
 | `report.go` | JSON report types and severity handling. |
+| `fixes.go` | Looks up the fixed versions on OSV. |
+| `nugetversion.go` | Parses and compares NuGet versions. |
 | `summary.go` | The human-readable summary and the `--fail-on` verdict. |
 | `color.go` | Colors, bold titles and links, and when to use them. `color_windows.go` and `color_other.go` detect the terminal. |
 
@@ -442,21 +570,12 @@ go build -o dotnet-vulncheck .
 pwsh testdata/e2e.ps1 -Tool ./dotnet-vulncheck  # end-to-end, needs a .NET SDK
 ```
 
+`testdata/tool-install.ps1` checks the `dotnet tool install` packages that
+`nuget/pack.ps1` builds. It needs SDK 10 or later.
+
 The end-to-end test scans `testdata/sample`, a solution with a project
 reference and a known vulnerable transitive package, and checks the report.
 CI runs it on Linux and Windows with SDK 8, 9, 10 and 11.
-
-</details>
-
-<details>
-<summary>Background</summary>
-
-The first version was a tool I wrote by hand to clear a security scanner's
-report, which listed vulnerable transitive packages without saying which
-dependency to upgrade. I used it on real projects and to report fixes upstream,
-for example
-[microsoft/ApplicationInsights-Kubernetes#365](https://github.com/microsoft/ApplicationInsights-Kubernetes/issues/365).
-This version is a rewrite of that tool, built with the help of GitHub Copilot.
 
 </details>
 
