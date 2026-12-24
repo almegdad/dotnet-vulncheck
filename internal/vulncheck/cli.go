@@ -60,6 +60,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report, scanErr := scan(ctx, opts, logf)
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		scanErr = fmt.Errorf("stopped after %s (--timeout), before the check was complete", opts.timeout)
+	case context.Canceled:
+		scanErr = errors.New("stopped before the check was complete")
+	}
 	if report == nil {
 		printError(scanErr)
 		return exitError

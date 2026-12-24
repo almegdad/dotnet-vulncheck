@@ -160,8 +160,8 @@ func findInput(dir string) (string, error) {
 func printUsage(fs *flag.FlagSet) {
 	out := fs.Output()
 	fmt.Fprintln(out, "Usage: dotnet vulncheck [<PROJECT | SOLUTION | DIRECTORY>] [options]")
-	fmt.Fprintln(out, "\nLists vulnerable NuGet packages and, for each vulnerable transitive package,")
-	fmt.Fprintln(out, "the direct dependency that brings it in and the paths down to it.")
+	fmt.Fprintln(out, "\nFinds vulnerable NuGet packages, and shows which dependency brings each one in,")
+	fmt.Fprintln(out, "which version fixes it, and what to fix first.")
 	fmt.Fprintln(out, "\nArguments:")
 	fmt.Fprintln(out, "  <PROJECT | SOLUTION | DIRECTORY>")
 	fmt.Fprintln(out, "      project or solution file, or a directory that contains one (default: current directory);")
@@ -181,5 +181,5 @@ func printUsage(fs *flag.FlagSet) {
 		}
 		fmt.Fprintln(out)
 	})
-	fmt.Fprintln(out, "\nExit codes: 0 ok, 1 vulnerabilities at or above --fail-on, 2 error.")
+	fmt.Fprintln(out, "\nExit codes: 0 ok, 1 vulnerabilities at or above --fail-on, 2 error or incomplete check.")
 }

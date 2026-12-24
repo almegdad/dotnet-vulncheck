@@ -236,8 +236,8 @@ dotnet vulncheck --output vulns.json              # also write a JSON report
 With several solutions, the tool lists them and asks you to choose one.
 
 **Output.** The summary goes to stdout; progress, warnings and errors go to stderr. In a
-terminal, severities have colors, and the word `advisory` is a link: Ctrl+click it
-(Cmd+click on macOS). Redirected output has no colors or links, and setting the
+terminal, severities have colors, and the word `advisory` under "Fixed versions" is a
+link: Ctrl+click it (Cmd+click on macOS). Redirected output has no colors or links, and setting the
 `NO_COLOR` environment variable turns them off.
 
 **Incomplete results.** The exit code is 2, so a build cannot pass by mistake, when:
@@ -372,7 +372,7 @@ The report is the JSON from `dotnet package list --vulnerable --include-transiti
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.7.0/dotnet-vulncheck_0.7.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.7.1/dotnet-vulncheck_0.7.1_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
@@ -394,6 +394,10 @@ Change the version in the download URL to upgrade.
   `System.*` packages often disappear from the results after you upgrade the target
   framework. That is expected.
 - Runtime-specific targets, such as `net8.0/win-x64`, are not checked separately.
+- If nuget.org answers at first but the download of its vulnerability list then fails,
+  `dotnet` can report nothing found without an error. This is rare.
+- Future SDKs may hide the advisories in `NuGetAuditSuppress` themselves. The summary can
+  then no longer list them, and `--include-suppressed` has no effect.
 
 ## Contributing
 

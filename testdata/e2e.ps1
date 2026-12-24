@@ -25,9 +25,10 @@ Assert ($stdout -match 'What to fix first \(1 package causes all 2 vulnerable on
 Assert ($stdout.EndsWith('failed: found High vulnerabilities (--fail-on high)')) "the verdict is not the last line: $stdout"
 Assert ($stdout -notmatch '"projects"|listing vulnerable|\x1b') "stdout has JSON, progress or color codes: $stdout"
 
-# An advisory suppressed in Lib only: ignored there, still reported in App.
+# An advisory suppressed in Lib only: ignored there, still reported in App. This also
+# restores, because a newer SDK could take the suppression from there and hide it.
 $env:E2E_SUPPRESS = 'true'
-$stdout = (& $Tool $sample --no-restore) -join "`n"
+$stdout = (& $Tool $sample) -join "`n"
 $all = (& $Tool $sample --no-restore --include-suppressed 2>$null) -join "`n"
 $env:E2E_SUPPRESS = $null
 Assert ($stdout -match 'Vulnerable packages \(2 in 2 projects\)' -and $stdout -match 'Lib\.csproj \[net8\.0\] \(1 transitive\)') "the ignored finding was counted: $stdout"
@@ -91,6 +92,7 @@ function Assert-Fallback($name) {
 	Assert ((Get-Content $log -Raw) -match 'trying nuget\.org instead') "${name}: no fallback: $details"
 	if ($sdk -like '8.*') {
 		Assert ($code -eq 2 -and -not $stdout) "${name}: SDK 8 must report an error: $details"
+		Assert ($name -notmatch 'login' -or $details -match 'error: a package source needs a login') "${name}: the error does not say so: $details"
 	} else {
 		Assert ($code -eq 0 -and $stdout -match 'Vulnerable packages \(2 in 2 projects\)') "${name}: wrong result: $details"
 	}

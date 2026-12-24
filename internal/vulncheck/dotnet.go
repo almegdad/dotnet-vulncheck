@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // minSDKMajor is the oldest SDK whose "list package" supports JSON output and
@@ -91,11 +92,15 @@ func restoreArgs(input, nugetConfig string) []string {
 func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, sources []string) (*Report, error) {
 	out, runErr := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
 	report, err := parseVulnerable(out, runErr)
-	if err != nil && strings.Contains(err.Error(), "401") {
+	if err != nil && needsLogin(err) {
 		err = fmt.Errorf("a package source needs a login\nhint: vulnerability data comes from nuget.org, so add --source %s to avoid private feeds\n%w", nugetOrgURL, err)
 	}
 	return report, err
 }
+
+// needsLogin looks for the HTTP status as .NET writes it, "401 (Unauthorized)". The
+// number alone is also in folder names, such as the one of SDK 8.0.401.
+func needsLogin(err error) bool { return strings.Contains(err.Error(), "401 (") }
 
 // parseVulnerable reads the vulnerable-package list. dotnet fails when it cannot
 // check one of the projects, but still lists the findings of the others; those are
@@ -212,6 +217,7 @@ func parseProjectSettings(out []byte) (projectSettings, error) {
 func (d *dotnet) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "dotnet", args...)
 	cmd.Dir = d.dir
+	cmd.WaitDelay = 5 * time.Second // do not wait longer for programs that dotnet left running
 	// English output keeps error messages and hints predictable.
 	cmd.Env = append(os.Environ(), "DOTNET_CLI_UI_LANGUAGE=en", "DOTNET_NOLOGO=1")
 

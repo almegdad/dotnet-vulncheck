@@ -27,7 +27,11 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 		}
 		printTitle(w, fmt.Sprintf("Vulnerable packages (%d in %s)", len(unique), projects), style)
 		printPackages(w, r.vulnerablePackages(), (*Package).highestSeverity, true, style, func(v vulnerablePackage) string {
-			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(false), style), origin(v, style))
+			label := style.severity(v.Package.highestSeverity())
+			if !showFixes { // otherwise the links are in the table of fixed versions
+				label = severityLabel(v.Package.vulnerabilities(false), style)
+			}
+			return fmt.Sprintf("(%s): %s", label, origin(v, style))
 		})
 	case ignored > 0:
 		fmt.Fprintf(w, "no vulnerable packages found, except %d ignored\n", ignored)

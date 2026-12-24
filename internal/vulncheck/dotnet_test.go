@@ -164,3 +164,14 @@ func TestFallbackConfigDoesNotSendPackageNames(t *testing.T) {
 		t.Error("the temporary folder was not removed")
 	}
 }
+
+func TestNeedsLogin(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Response status code does not indicate success: 401 (Unauthorized).": true,
+		"C:/Program Files/dotnet/sdk/8.0.401/NuGet.targets: error NU1301":     false,
+	} {
+		if got := needsLogin(errors.New(text)); got != want {
+			t.Errorf("needsLogin(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

@@ -232,3 +232,16 @@ func TestSummaryListsWorstSeverityFirstInEachProject(t *testing.T) {
 		t.Errorf("ignored packages are not worst first:\n%s", out.String())
 	}
 }
+
+func TestSummaryLinksEachAdvisoryOnce(t *testing.T) {
+	report := &Report{Projects: []Project{{Path: "A.csproj", Frameworks: []Framework{{Framework: "net8.0", TopLevelPackages: []Package{
+		{ID: "A", ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High", AdvisoryURL: "https://example.com/a"}}},
+	}}}}}}
+	for _, showFixes := range []bool{true, false} {
+		var out strings.Builder
+		printSummary(&out, report, showFixes, true)
+		if got := strings.Count(out.String(), "https://example.com/a"); got != 1 {
+			t.Errorf("showFixes %v: got %d links, want 1:\n%q", showFixes, got, out.String())
+		}
+	}
+}

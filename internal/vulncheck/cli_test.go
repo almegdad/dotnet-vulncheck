@@ -19,3 +19,16 @@ func TestVersionPrintsOneLineAndSkipsTheScan(t *testing.T) {
 		t.Errorf("unexpected stderr: %s", stderr.String())
 	}
 }
+
+func TestTimeoutSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, "App.csproj")
+
+	var stdout, stderr strings.Builder
+	if code := Run([]string{dir, "--timeout", "1ns"}, &stdout, &stderr); code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+	if want := "error: stopped after 1ns (--timeout)"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	}
+}
