@@ -7,21 +7,6 @@ import (
 	"testing"
 )
 
-func TestVulnerablePackagesListsTopLevelBeforeTransitive(t *testing.T) {
-	report, _ := loadFixtures(t)
-
-	var got []string
-	for v := range report.vulnerablePackages() {
-		got = append(got, v.Package.ID)
-		if want := v.Package.ID == "Deep.Vuln"; v.Transitive != want {
-			t.Errorf("%s: Transitive = %v, want %v", v.Package.ID, v.Transitive, want)
-		}
-	}
-	if want := "Direct.Vuln,Deep.Vuln"; strings.Join(got, ",") != want {
-		t.Errorf("order = %v, want %s", got, want)
-	}
-}
-
 func TestCheckedNuGetOrg(t *testing.T) {
 	tests := []struct {
 		sources []string

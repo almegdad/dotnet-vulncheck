@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestSeverityText(t *testing.T) {
+func TestSeverityStyle(t *testing.T) {
 	tests := []struct {
 		severity severity
 		want     string
@@ -18,11 +18,11 @@ func TestSeverityText(t *testing.T) {
 		{severityLow, "Low"},
 	}
 	for _, tt := range tests {
-		if got := severityText(tt.severity, true); got != tt.want {
-			t.Errorf("severityText(%v, true) = %q, want %q", tt.severity, got, tt.want)
+		if got := textStyle(true).severity(tt.severity); got != tt.want {
+			t.Errorf("textStyle(true).severity(%v) = %q, want %q", tt.severity, got, tt.want)
 		}
-		if got := severityText(tt.severity, false); got != tt.severity.String() {
-			t.Errorf("severityText(%v, false) = %q, want plain text", tt.severity, got)
+		if got := textStyle(false).severity(tt.severity); got != tt.severity.String() {
+			t.Errorf("textStyle(false).severity(%v) = %q, want plain text", tt.severity, got)
 		}
 	}
 }
@@ -36,7 +36,7 @@ func TestNoColorOutsideTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	if color, _ := startColor(file); color {
+	if style, _ := startColor(file); style {
 		t.Error("a redirected file must not get colors")
 	}
 
@@ -46,11 +46,11 @@ func TestNoColorOutsideTerminal(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	if color, _ := startColor(w); color {
+	if style, _ := startColor(w); style {
 		t.Error("a pipe must not get colors")
 	}
 
-	if color, _ := startColor(&strings.Builder{}); color {
+	if style, _ := startColor(&strings.Builder{}); style {
 		t.Error("a writer that is not a file must not get colors")
 	}
 }

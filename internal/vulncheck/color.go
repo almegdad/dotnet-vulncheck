@@ -17,63 +17,57 @@ const (
 	ansiReset     = "\x1b[0m"
 )
 
+// textStyle adds colors and bold text when it is true, and returns text unchanged
+// when it is false.
+type textStyle bool
+
 // startColor reports whether w can show colors, and returns a function that puts
 // the terminal back as it was. Only a terminal gets colors, so escape codes never
 // end up in files, pipes or CI logs. See https://no-color.org for NO_COLOR.
-func startColor(w io.Writer) (color bool, restore func()) {
+func startColor(w io.Writer) (style textStyle, restore func()) {
 	f, ok := w.(*os.File)
 	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		return false, func() {}
 	}
-	return enableTerminalColor(f)
+	enabled, restore := enableTerminalColor(f)
+	return textStyle(enabled), restore
 }
 
-// severityText returns the severity's name, in bright red for critical, red for
-// high and yellow for moderate. The name is always there, so color is never the
-// only sign.
-func severityText(s severity, color bool) string {
-	switch {
-	case color && s == severityCritical:
-		return ansiBrightRed + s.String() + ansiReset
-	case color && s == severityHigh:
-		return ansiRed + s.String() + ansiReset
-	case color && s == severityModerate:
-		return ansiYellow + s.String() + ansiReset
+// severity returns the severity's name, in bright red for critical, red for high and
+// yellow for moderate. The name is always there, so color is never the only sign.
+func (style textStyle) severity(s severity) string {
+	switch s {
+	case severityCritical:
+		return style.wrap(ansiBrightRed, s.String())
+	case severityHigh:
+		return style.wrap(ansiRed, s.String())
+	case severityModerate:
+		return style.wrap(ansiYellow, s.String())
 	default:
 		return s.String()
 	}
 }
 
-func greenText(text string, color bool) string {
-	if !color {
+func (style textStyle) green(text string) string { return style.wrap(ansiGreen, text) }
+func (style textStyle) bold(text string) string  { return style.wrap(ansiBold, text) }
+func (style textStyle) dim(text string) string   { return style.wrap(ansiDim, text) }
+
+func (style textStyle) wrap(code, text string) string {
+	if !style {
 		return text
 	}
-	return ansiGreen + text + ansiReset
+	return code + text + ansiReset
 }
 
-// boldHints makes the lines that start with "hint:" bold, because they say what to do.
-func boldHints(text string, color bool) string {
+// hints makes the lines that start with "hint:" bold, because they say what to do.
+func (style textStyle) hints(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		if strings.HasPrefix(line, "hint:") {
-			lines[i] = boldText(line, color)
+			lines[i] = style.bold(line)
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-func boldText(text string, color bool) string {
-	if !color {
-		return text
-	}
-	return ansiBold + text + ansiReset
-}
-
-func dimText(text string, color bool) string {
-	if !color {
-		return text
-	}
-	return ansiDim + text + ansiReset
 }
 
 // linkText makes text a clickable link in terminals that support it. The caller

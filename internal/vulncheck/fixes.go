@@ -104,6 +104,21 @@ func (p *uniquePackage) fixedVersion(advisories map[string]*advisory) (fixed str
 	}
 }
 
+// noFix is shown when an advisory has no fixed version.
+const noFix = "none yet"
+
+// fixText returns the version that fixes the package and true, or why there is none.
+func (p *uniquePackage) fixText() (string, bool) {
+	switch fixed := p.packages[0].FixedVersion; {
+	case fixed == nil:
+		return "unknown", false
+	case *fixed == "":
+		return noFix, false
+	default:
+		return *fixed, true
+	}
+}
+
 // ranges returns the affected version ranges of a NuGet package. ok is false when
 // there are none or one cannot be understood.
 func (a *advisory) ranges(id string) (ranges []affectedRange, ok bool) {

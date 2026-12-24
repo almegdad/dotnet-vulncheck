@@ -5,16 +5,15 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
 // printSummary writes a short, human-readable list of vulnerable packages and
-// what brings each one in, and with showFixes the versions that fix them. color is
-// for terminals: it adds colors, bold titles, links.
-func printSummary(w io.Writer, r *Report, showFixes, color bool) {
+// what brings each one in, and with showFixes the versions that fix them. The
+// style is for terminals, and also decides whether to add links.
+func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 	count := countPackages(r.vulnerablePackages())
 	unique := r.uniquePackages()
 	ignored := countPackages(r.ignoredPackages())
@@ -24,9 +23,9 @@ func printSummary(w io.Writer, r *Report, showFixes, color bool) {
 		if len(unique) < count {
 			title = fmt.Sprintf("Vulnerable packages (%d unique, %d in total)", len(unique), count)
 		}
-		printTitle(w, title, color)
-		printPackages(w, r.vulnerablePackages(), (*Package).highestSeverity, true, color, func(v vulnerablePackage) string {
-			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(false), color), origin(v, color))
+		printTitle(w, title, style)
+		printPackages(w, r.vulnerablePackages(), (*Package).highestSeverity, true, style, func(v vulnerablePackage) string {
+			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(false), style), origin(v, style))
 		})
 	case ignored > 0:
 		fmt.Fprintf(w, "no vulnerable packages found, except %d ignored\n", ignored)
@@ -36,25 +35,25 @@ func printSummary(w io.Writer, r *Report, showFixes, color bool) {
 
 	// Ignored findings are always listed, so that nothing is hidden.
 	if ignored > 0 {
-		printTitle(w, fmt.Sprintf("Ignored by NuGetAuditSuppress (%d)", ignored), color)
-		printPackages(w, r.ignoredPackages(), (*Package).highestIgnoredSeverity, false, color, func(v vulnerablePackage) string {
-			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(true), color), ignoredAdvisories(v.Package))
+		printTitle(w, fmt.Sprintf("Ignored by NuGetAuditSuppress (%d)", ignored), style)
+		printPackages(w, r.ignoredPackages(), (*Package).highestIgnoredSeverity, false, style, func(v vulnerablePackage) string {
+			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(true), style), ignoredAdvisories(v.Package))
 		})
 	}
 
 	if showFixes && count > 0 {
-		printFixes(w, unique, color)
+		printFixes(w, unique, style)
 	}
 
 	// The section is only useful when it is shorter than the list above.
 	if causes := rootCauses(r); len(causes) < count {
-		printCauses(w, causes, color)
+		printCauses(w, causes, style)
 	}
 }
 
 // printFixes writes a table of the versions that fix each package. "none yet" and
 // "unknown" are different: unknown means that the lookup failed.
-func printFixes(w io.Writer, packages []*uniquePackage, color bool) {
+func printFixes(w io.Writer, packages []*uniquePackage, style textStyle) {
 	const nameTitle, versionTitle, fixTitle = "Package", "Version", "Fixed in"
 	nameWidth, versionWidth, fixWidth, known := len(nameTitle), len(versionTitle), len(fixTitle), 0
 	for _, p := range packages {
@@ -71,54 +70,35 @@ func printFixes(w io.Writer, packages []*uniquePackage, color bool) {
 	if known < len(packages) {
 		title = fmt.Sprintf("Fixed versions (%d of %d)", known, len(packages))
 	}
-	printTitle(w, title, color)
-	fmt.Fprintf(w, "  %s\n", dimText(fmt.Sprintf("%-*s  Dependency  %-*s  %-*s  Severity", nameWidth, nameTitle, versionWidth, versionTitle, fixWidth, fixTitle), color))
+	printTitle(w, title, style)
+	fmt.Fprintf(w, "  %s\n", style.dim(fmt.Sprintf("%-*s  Dependency  %-*s  %-*s  Severity", nameWidth, nameTitle, versionWidth, versionTitle, fixWidth, fixTitle)))
 	for _, p := range packages {
 		fix, ok := p.fixText()
-		// Padded first, because color codes would count as characters.
+		fixed := fix
+		if ok {
+			fixed = style.green(fix)
+		}
+		// Padded separately, because color codes would count as characters.
 		padding := strings.Repeat(" ", fixWidth-len(fix))
-		fmt.Fprintf(w, "  %-*s  %-10s  %-*s  %s%s  %s\n", nameWidth, p.id, p.dependency(), versionWidth, p.version, greenText(fix, color && ok), padding, severityLabel(p.vulnerabilities, color))
-	}
-}
-
-// noFix is shown when an advisory has no fixed version.
-const noFix = "none yet"
-
-// fixText returns the version that fixes the package and true, or why there is none.
-func (p *uniquePackage) fixText() (string, bool) {
-	switch fixed := p.packages[0].FixedVersion; {
-	case fixed == nil:
-		return "unknown", false
-	case *fixed == "":
-		return noFix, false
-	default:
-		return *fixed, true
+		fmt.Fprintf(w, "  %-*s  %-10s  %-*s  %s%s  %s\n", nameWidth, p.id, p.dependency(), versionWidth, p.version, fixed, padding, severityLabel(p.vulnerabilities, style))
 	}
 }
 
 // printTitle writes a section title with a line under it. Outside a terminal the
 // line is plain ASCII, which every log viewer and encoding shows correctly.
-func printTitle(w io.Writer, title string, color bool) {
+func printTitle(w io.Writer, title string, style textStyle) {
 	line := "-"
-	if color {
+	if style {
 		line = "─"
 	}
-	fmt.Fprintf(w, "\n%s\n%s\n", boldText(title, color), dimText(strings.Repeat(line, len(title)), color))
-}
-
-func countPackages(packages iter.Seq[vulnerablePackage]) int {
-	count := 0
-	for range packages {
-		count++
-	}
-	return count
+	fmt.Fprintf(w, "\n%s\n%s\n", style.bold(title), style.dim(strings.Repeat(line, len(title))))
 }
 
 // printPackages writes one line per package, grouped by project and framework, with
 // the projects in alphabetical order. Each group has the worst severity first, then
 // direct dependencies, then report order. With counts, its title says how many
 // packages are direct and transitive.
-func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func(*Package) severity, counts, color bool, describe func(vulnerablePackage) string) {
+func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func(*Package) severity, counts bool, style textStyle, describe func(vulnerablePackage) string) {
 	type group struct {
 		project   *Project
 		framework string
@@ -145,9 +125,9 @@ func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		title := boldText(fmt.Sprintf("%s [%s]", filepath.Base(g.project.Path), g.framework), color)
+		title := style.bold(fmt.Sprintf("%s [%s]", filepath.Base(g.project.Path), g.framework))
 		if counts {
-			title += " " + dimText("("+dependencyCounts(byGroup[g])+")", color)
+			title += " " + style.dim("("+dependencyCounts(byGroup[g])+")")
 		}
 		fmt.Fprintf(w, "  %s:\n", title)
 		// Stable, and direct dependencies already come first in the report.
@@ -190,7 +170,7 @@ func ignoredAdvisories(p *Package) string {
 
 // printVerdict says why --fail-on made the command pass or fail, so that a CI log
 // explains the exit code.
-func printVerdict(w io.Writer, highest, failOn severity, ignored int, color bool) {
+func printVerdict(w io.Writer, highest, failOn severity, ignored int, style textStyle) {
 	var verdict string
 	switch {
 	case highest >= failOn:
@@ -201,174 +181,18 @@ func printVerdict(w io.Writer, highest, failOn severity, ignored int, color bool
 		verdict = fmt.Sprintf("passed: nothing at or above %s", failOn)
 	}
 	verdict += fmt.Sprintf(" (--fail-on %s)", strings.ToLower(failOn.String()))
-	fmt.Fprintf(w, "\n%s\n", boldText(verdict, color))
+	fmt.Fprintf(w, "\n%s\n", style.bold(verdict))
 }
 
-func origin(v vulnerablePackage, color bool) string {
+func origin(v vulnerablePackage, style textStyle) string {
 	switch {
 	case !v.Transitive:
 		return "direct dependency"
 	case len(v.Package.broughtInBy) == 0:
 		return "brought in by: unknown (see warnings)"
 	default:
-		return dimText("brought in by", color) + " " + strings.Join(v.Package.broughtInBy, ", ")
+		return style.dim("brought in by") + " " + strings.Join(v.Package.broughtInBy, ", ")
 	}
-}
-
-// rootCause is a package that brings in vulnerable packages, is vulnerable
-// itself, or both.
-type rootCause struct {
-	name     string                    // "Name/Version"
-	own      *uniquePackage            // the package itself; nil when it is not vulnerable
-	bringsIn map[string]*uniquePackage // other vulnerable packages, by key
-}
-
-// rootCauses groups the vulnerable packages by the packages that bring them in,
-// worst severity first, then largest group. A package with several causes counts
-// for each of them, because fixing only one is not enough.
-func rootCauses(r *Report) []*rootCause {
-	byName := map[string]*rootCause{}
-	for _, p := range r.uniquePackages() {
-		for _, root := range p.roots {
-			key := strings.ToLower(root)
-			c := byName[key]
-			if c == nil {
-				c = &rootCause{name: root, bringsIn: map[string]*uniquePackage{}}
-				byName[key] = c
-			}
-			if key == p.key() {
-				c.own = p
-			} else {
-				c.bringsIn[p.key()] = p
-			}
-		}
-	}
-
-	causes := slices.Collect(maps.Values(byName))
-	slices.SortFunc(causes, func(a, b *rootCause) int {
-		return cmp.Or(
-			cmp.Compare(b.worst(), a.worst()),
-			cmp.Compare(b.size(), a.size()),
-			cmp.Compare(b.ownSeverity(), a.ownSeverity()),
-			cmp.Compare(a.name, b.name),
-		)
-	})
-	return causes
-}
-
-func (c *rootCause) ownSeverity() severity {
-	if c.own == nil {
-		return severityNone
-	}
-	return highestOf(c.own.vulnerabilities)
-}
-
-func (c *rootCause) worst() severity {
-	worst := c.ownSeverity()
-	for _, p := range c.bringsIn {
-		worst = max(worst, highestOf(p.vulnerabilities))
-	}
-	return worst
-}
-
-func (c *rootCause) size() int {
-	if c.own != nil {
-		return len(c.bringsIn) + 1
-	}
-	return len(c.bringsIn)
-}
-
-// printCauses writes a numbered list of what to fix first, with the reason and the
-// fix. The title counts only the vulnerable packages whose cause is known.
-func printCauses(w io.Writer, causes []*rootCause, color bool) {
-	if len(causes) == 0 {
-		return // no path could be read
-	}
-	explained := map[string]bool{}
-	for _, c := range causes {
-		if c.own != nil {
-			explained[c.own.key()] = true
-		}
-		for key := range c.bringsIn {
-			explained[key] = true
-		}
-	}
-	printTitle(w, fmt.Sprintf("Fix these first (%s, %s)", plural(len(causes), "cause"), plural(len(explained), "vulnerable package")), color)
-	for i, c := range causes {
-		if i > 0 {
-			fmt.Fprintln(w)
-		}
-		number := fmt.Sprintf("%*d.", len(fmt.Sprint(len(causes))), i+1) // " 1." when there are 10 or more
-		indent := strings.Repeat(" ", len(number))
-		fmt.Fprintf(w, "  %s %s (%s)\n", number, boldText(strings.Replace(c.name, "/", " ", 1), color), severityText(c.worst(), color))
-		fmt.Fprintf(w, "  %s %s %s\n", indent, dimText("Why:", color), c.why())
-		fmt.Fprintf(w, "  %s %s %s\n", indent, dimText("Fix:", color), c.fix(color))
-	}
-}
-
-func plural(count int, noun string) string {
-	if count == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", count, noun)
-}
-
-func (c *rootCause) why() string {
-	only := c.onlyBroughtIn()
-	switch {
-	case len(c.bringsIn) == 0:
-		return "vulnerable itself"
-	case c.own != nil && only != nil:
-		return fmt.Sprintf("vulnerable itself, and brings in %s %s", only.id, only.version)
-	case c.own != nil:
-		return fmt.Sprintf("vulnerable itself, and brings in %d others", len(c.bringsIn))
-	case only != nil:
-		return fmt.Sprintf("brings in %s %s", only.id, only.version)
-	default:
-		return fmt.Sprintf("brings in %d vulnerable packages", len(c.bringsIn))
-	}
-}
-
-// fix says what to do. A fixed version is about one package only, so whatever the
-// package brings in has to be checked again after the upgrade.
-func (c *rootCause) fix(color bool) string {
-	const upgradeAndCheck = "upgrade it, then run this again"
-	if c.own != nil {
-		fixed, ok := c.own.fixText()
-		switch {
-		case ok && len(c.bringsIn) > 0:
-			return fmt.Sprintf("upgrade to %s or later, then run this again", greenText(fixed, color))
-		case ok:
-			return fmt.Sprintf("upgrade to %s or later", greenText(fixed, color))
-		case fixed == noFix:
-			return "no fixed version yet, see the advisory for a workaround"
-		default:
-			return upgradeAndCheck
-		}
-	}
-
-	if only := c.onlyBroughtIn(); only != nil {
-		if fixed, ok := only.fixText(); ok {
-			return fmt.Sprintf("upgrade it, or add %s %s yourself", only.id, greenText(fixed, color))
-		}
-		return upgradeAndCheck
-	}
-	for _, p := range c.bringsIn {
-		if _, ok := p.fixText(); !ok {
-			return upgradeAndCheck
-		}
-	}
-	return "upgrade it, or add the fixed versions above yourself"
-}
-
-// onlyBroughtIn returns the package it brings in when there is exactly one.
-func (c *rootCause) onlyBroughtIn() *uniquePackage {
-	if len(c.bringsIn) == 1 {
-		for _, p := range c.bringsIn {
-			return p
-		}
-	}
-	return nil
 }
 
 // maxAdvisoryLinks keeps the line of a package with many advisories short. All of
@@ -377,9 +201,9 @@ const maxAdvisoryLinks = 3
 
 // severityLabel returns the highest severity of one package and, in a terminal,
 // links to its worst advisories: "High, advisory" or "High, advisory 1, advisory 2".
-func severityLabel(vulnerabilities []Vulnerability, color bool) string {
-	label := severityText(highestOf(vulnerabilities), color)
-	if !color {
+func severityLabel(vulnerabilities []Vulnerability, style textStyle) string {
+	label := style.severity(highestOf(vulnerabilities))
+	if !style {
 		return label // a word that cannot be clicked would not help
 	}
 

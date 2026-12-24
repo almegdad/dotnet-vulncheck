@@ -42,34 +42,11 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 
 	errs := []error{err} // errors.Join drops it when nil
 	for i := range report.Projects {
-		project := &report.Projects[i]
-		if !project.hasVulnerabilities() {
-			continue
-		}
-
-		settings, err := cli.projectSettings(ctx, project.Path)
-		if err != nil {
-			logf("warning: cannot read the settings of %s, so NuGetAuditSuppress is not applied: %v", project.Path, err)
-		}
-		if !opts.includeSuppressed {
-			project.ignore(settings.suppressed)
-		}
-		if !project.hasVulnerableTransitivePackages() {
-			continue
-		}
-
-		assets, err := readAssets(settings.assetsFile)
-		if err != nil {
-			project.Error = err.Error()
-			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
-			continue
-		}
-
-		if err := annotate(project, assets, opts.maxPaths, logf); err != nil {
-			project.Error = err.Error()
-			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
+		if project := &report.Projects[i]; project.hasVulnerabilities() {
+			errs = append(errs, explain(ctx, cli, project, opts, logf))
 		}
 	}
+
 	if !opts.noFixes && report.highestSeverity() != severityNone {
 		logf("looking up fixed versions on api.osv.dev (--no-fixes to skip)")
 		if err := report.addFixedVersions(ctx, http.DefaultClient, osvURL); err != nil {
@@ -77,6 +54,32 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 		}
 	}
 	return report, errors.Join(errs...)
+}
+
+// explain applies the project's NuGetAuditSuppress and adds the dependency paths of
+// its vulnerable packages. When the paths cannot be computed, the error is also
+// written to the project in the report.
+func explain(ctx context.Context, cli *dotnet, project *Project, opts options, logf func(string, ...any)) error {
+	settings, err := cli.projectSettings(ctx, project.Path)
+	if err != nil {
+		logf("warning: cannot read the settings of %s, so NuGetAuditSuppress is not applied: %v", project.Path, err)
+	}
+	if !opts.includeSuppressed {
+		project.ignore(settings.suppressed)
+	}
+	if !project.hasVulnerableTransitivePackages() {
+		return nil
+	}
+
+	assets, err := readAssets(settings.assetsFile)
+	if err == nil {
+		err = annotate(project, assets, opts.maxPaths, logf)
+	}
+	if err != nil {
+		project.Error = err.Error()
+		return fmt.Errorf("%s: %w", project.Path, err)
+	}
+	return nil
 }
 
 // annotate fills TopLevelDependency and DependencyGraph for the vulnerable
@@ -102,7 +105,7 @@ func annotate(project *Project, assets *assetsFile, maxPaths int, logf func(stri
 				logf("warning: %s [%s]: %s is not in project.assets.json; restore may be out of date", project.Path, framework.Framework, pkg.ID)
 				continue
 			}
-			if !strings.EqualFold(node, pkg.ID+"/"+pkg.ResolvedVersion) {
+			if !strings.EqualFold(node, pkg.name()) {
 				logf("warning: %s [%s]: project.assets.json has %s, dotnet reported %s; restore may be out of date", project.Path, framework.Framework, node, pkg.ResolvedVersion)
 			}
 
