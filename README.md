@@ -107,7 +107,7 @@ the package. If you accept the risk for now,
 |---|---|
 | `direct dependency`, `direct` | Your project references the package itself. |
 | `transitive` | Another package brings it in. |
-| `both` | One project references it, and another package brings it in too. |
+| `both` | Direct and transitive: direct in one project, transitive in another. |
 | `brought in by MailKit/4.7.1.1` | It is there because of MailKit, so try upgrading MailKit. |
 | `brought in by Shop.Infrastructure (project)` | It comes through another project of yours. Look under that project. |
 | `8 in 2 projects` | 8 different packages. One that is in both projects is listed twice, but counts once. |
