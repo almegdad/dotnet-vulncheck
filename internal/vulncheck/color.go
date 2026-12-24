@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -84,4 +85,15 @@ func isSafeLink(address string) bool {
 	}
 	u, err := url.Parse(address)
 	return err == nil && u.Scheme == "https" && u.Host != ""
+}
+
+// printable removes control characters except new lines and tabs, so that text from
+// projects, packages and dotnet cannot send escape codes to the terminal.
+func printable(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, text)
 }

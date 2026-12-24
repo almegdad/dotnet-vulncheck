@@ -50,7 +50,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	stderrStyle, restoreStderr := startColor(stderr)
 	defer restoreStderr()
 	logf := func(format string, a ...any) {
-		line := fmt.Sprintf(format, a...)
+		line := printable(fmt.Sprintf(format, a...))
 		if !strings.HasPrefix(line, "warning:") {
 			line = stderrStyle.dim(line)
 		}
@@ -59,7 +59,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	report, scanErr := scan(ctx, opts, logf)
 	if report == nil {
-		fmt.Fprintln(stderr, "error:", stderrStyle.hints(scanErr.Error()))
+		fmt.Fprintln(stderr, "error:", stderrStyle.hints(printable(scanErr.Error())))
 		return exitError
 	}
 
@@ -75,7 +75,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	printSummary(stdout, report, !opts.noFixes, style)
 
 	if scanErr != nil {
-		fmt.Fprintln(stderr, "error:", stderrStyle.hints(scanErr.Error()))
+		fmt.Fprintln(stderr, "error:", stderrStyle.hints(printable(scanErr.Error())))
 		return exitError
 	}
 	if opts.failOn == severityNone {

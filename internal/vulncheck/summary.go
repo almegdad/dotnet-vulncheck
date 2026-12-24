@@ -125,7 +125,7 @@ func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		title := style.bold(fmt.Sprintf("%s [%s]", filepath.Base(g.project.Path), g.framework))
+		title := style.bold(printable(fmt.Sprintf("%s [%s]", filepath.Base(g.project.Path), g.framework)))
 		if counts {
 			title += " " + style.dim("("+dependencyCounts(byGroup[g])+")")
 		}
@@ -165,7 +165,7 @@ func ignoredAdvisories(p *Package) string {
 	for _, v := range p.vulnerabilities(true) {
 		names = append(names, advisoryID(v.AdvisoryURL))
 	}
-	return strings.Join(names, ", ")
+	return printable(strings.Join(names, ", "))
 }
 
 // printVerdict says why --fail-on made the command pass or fail, so that a CI log
@@ -191,7 +191,7 @@ func origin(v vulnerablePackage, style textStyle) string {
 	case len(v.Package.broughtInBy) == 0:
 		return "brought in by: unknown (see warnings)"
 	default:
-		return style.dim("brought in by") + " " + strings.Join(v.Package.broughtInBy, ", ")
+		return style.dim("brought in by") + " " + printable(strings.Join(v.Package.broughtInBy, ", "))
 	}
 }
 

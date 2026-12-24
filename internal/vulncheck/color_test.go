@@ -73,3 +73,9 @@ func TestIsSafeLink(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintable(t *testing.T) {
+	if got, want := printable("error\r\n\tApp\x1b[2J \u009b31mé\x07\n"), "error\n\tApp[2J 31mé\n"; got != want {
+		t.Errorf("printable = %q, want %q", got, want)
+	}
+}

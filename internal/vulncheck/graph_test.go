@@ -1,6 +1,7 @@
 package vulncheck
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -130,5 +131,32 @@ func TestGraphDisplayNameHidesProjectVersions(t *testing.T) {
 		if got := g.displayName(node); got != want {
 			t.Errorf("displayName(%s) = %q, want %q", node, got, want)
 		}
+	}
+}
+
+// In this graph the number of paths doubles on every level.
+func TestGraphPathsStayFastInDeepGraphs(t *testing.T) {
+	const levels = 60
+	libraries := map[string]assetsLibrary{"Target/1": {}}
+	for i := range levels {
+		next := map[string]string{"Target": "1"}
+		if i < levels-1 {
+			next = map[string]string{fmt.Sprintf("A%d", i+1): "1", fmt.Sprintf("B%d", i+1): "1"}
+		}
+		libraries[fmt.Sprintf("A%d/1", i)] = assetsLibrary{Dependencies: next}
+		libraries[fmt.Sprintf("B%d/1", i)] = assetsLibrary{Dependencies: next}
+	}
+	g := newGraph(testRoot, libraries, []string{"A0 >= 1"})
+
+	paths := g.pathsTo("Target/1", 5)
+	if len(paths) != 5 {
+		t.Fatalf("got %d paths, want 5", len(paths))
+	}
+	seen := map[string]bool{}
+	for _, path := range joinPaths(paths) {
+		seen[path] = true
+	}
+	if len(seen) != 5 {
+		t.Errorf("the paths are not all different: %q", joinPaths(paths))
 	}
 }

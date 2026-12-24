@@ -153,14 +153,23 @@ func (g *graph) ancestors(target string) map[string]bool {
 // pathsFrom finds paths from start to target breadth-first, so shorter paths come
 // first. It only follows nodes that lead to target, which keeps the search small
 // even in large graphs, and it never revisits a node within one path.
+//
+// With a limit, each node is passed at most that many times: the shorter paths that
+// passed it before already lead to enough results. Without this, the number of paths
+// can grow exponentially with the depth of the graph.
 func (g *graph) pathsFrom(start, target string, leadsToTarget map[string]bool, limit int) [][]string {
 	var paths [][]string
+	passed := map[string]int{}
 	queue := [][]string{{start}}
 	for len(queue) > 0 {
 		path := queue[0]
 		queue = queue[1:]
 
 		last := path[len(path)-1]
+		if limit > 0 && passed[last] == limit {
+			continue
+		}
+		passed[last]++
 		if last == target {
 			paths = append(paths, path)
 			if limit > 0 && len(paths) == limit {
