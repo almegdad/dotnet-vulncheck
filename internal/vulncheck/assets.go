@@ -1,4 +1,4 @@
-package main
+package vulncheck
 
 import (
 	"encoding/json"

@@ -541,11 +541,12 @@ name to the single version NuGet resolved for that framework.
 <details>
 <summary>Code layout</summary>
 
-One package, one binary. The flow is `main → scan → dotnet / assets → graph → report`.
+`main.go` only starts the tool. The code is one package in `internal/vulncheck`, and the
+flow is `cli → scan → dotnet / assets → graph → report`.
 
 | File | What it does |
 |------|--------------|
-| `main.go` | Command-line options, help text, input resolution, exit codes. |
+| `cli.go` | Command-line options, help text, input resolution, exit codes. |
 | `scan.go` | The scan flow: SDK check, restore, vulnerable list, per-project annotation. |
 | `dotnet.go` | Runs `dotnet` commands and parses the SDK version and the vulnerable list. |
 | `assets.go` | Reads `project.assets.json`. |

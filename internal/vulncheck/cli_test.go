@@ -1,4 +1,4 @@
-package main
+package vulncheck
 
 import (
 	"io"
@@ -59,7 +59,7 @@ func TestVersionPrintsOneLineAndSkipsTheScan(t *testing.T) {
 	t.Chdir(t.TempDir()) // no project here, so a scan would fail
 
 	var stdout, stderr strings.Builder
-	if code := run([]string{"--version"}, &stdout, &stderr); code != exitOK {
+	if code := Run([]string{"--version"}, &stdout, &stderr); code != exitOK {
 		t.Fatalf("exit code = %d, stderr: %s", code, stderr.String())
 	}
 	if out := stdout.String(); out != version()+"\n" || strings.TrimSpace(out) == "" {
