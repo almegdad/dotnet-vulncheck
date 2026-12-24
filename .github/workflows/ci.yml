@@ -20,6 +20,7 @@ jobs:
           - os: macos-latest # only one, because these machines are often busy
             dotnet: '11.0.x'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 

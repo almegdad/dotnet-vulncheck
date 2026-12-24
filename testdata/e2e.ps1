@@ -109,7 +109,17 @@ try {
 		$listener = [Net.HttpListener]::new()
 		$listener.Prefixes.Add("http://localhost:$($args[0])/")
 		$listener.Start()
-		while ($true) { $response = $listener.GetContext().Response; $response.StatusCode = 401; $response.Close() }
+		try {
+			while ($true) {
+				$next = $listener.GetContextAsync()
+				while (-not $next.Wait(100)) { } # a blocking call could not be stopped
+				$response = $next.Result.Response
+				$response.StatusCode = 401
+				$response.Close()
+			}
+		} finally {
+			$listener.Close()
+		}
 	}
 	try {
 		$status = 0
