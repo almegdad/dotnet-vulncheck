@@ -1,3 +1,3 @@
 module github.com/almegdad/dotnet-vulncheck
 
-go 1.24
+go 1.27

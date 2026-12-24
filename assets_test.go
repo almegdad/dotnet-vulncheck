@@ -67,3 +67,17 @@ func TestReadAssetsErrors(t *testing.T) {
 		t.Error("invalid JSON: expected an error")
 	}
 }
+
+// NuGet writes a source twice when NuGet.config lists it under two names. Strict
+// JSON parsers, such as encoding/json/v2, reject that.
+func TestReadAssetsAcceptsDuplicateSources(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "project.assets.json")
+	const source = `"https://api.nuget.org/v3/index.json": {}`
+	data := `{"targets": {"net8.0": {}}, "project": {"restore": {"sources": {` + source + "," + source + `}}}}`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAssets(path); err != nil {
+		t.Errorf("readAssets: %v", err)
+	}
+}
