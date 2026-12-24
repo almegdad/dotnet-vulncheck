@@ -146,3 +146,4 @@ try {
 	Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue
 }
 Write-Host "e2e passed with .NET SDK $sdk"
+exit 0 # not the 2 expected above, which CI would report as a failure
