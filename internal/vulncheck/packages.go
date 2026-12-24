@@ -118,6 +118,15 @@ func (r *Report) packages(match func(*Package) bool) iter.Seq[vulnerablePackage]
 	}
 }
 
+// countVulnerableProjects counts a project once, whatever the number of its frameworks.
+func (r *Report) countVulnerableProjects() int {
+	projects := map[*Project]bool{}
+	for v := range r.vulnerablePackages() {
+		projects[v.Project] = true
+	}
+	return len(projects)
+}
+
 func countPackages(packages iter.Seq[vulnerablePackage]) int {
 	count := 0
 	for range packages {

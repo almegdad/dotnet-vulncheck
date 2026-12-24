@@ -19,11 +19,13 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 	ignored := countPackages(r.ignoredPackages())
 	switch {
 	case count > 0:
-		title := fmt.Sprintf("Vulnerable packages (%d)", count)
-		if len(unique) < count {
-			title = fmt.Sprintf("Vulnerable packages (%d unique, %d in total)", len(unique), count)
+		// Each package counts once, as in the other sections. The projects say why the
+		// list can be longer.
+		projects := "1 project"
+		if n := r.countVulnerableProjects(); n > 1 {
+			projects = fmt.Sprintf("%d projects", n)
 		}
-		printTitle(w, title, style)
+		printTitle(w, fmt.Sprintf("Vulnerable packages (%d in %s)", len(unique), projects), style)
 		printPackages(w, r.vulnerablePackages(), (*Package).highestSeverity, true, style, func(v vulnerablePackage) string {
 			return fmt.Sprintf("(%s): %s", severityLabel(v.Package.vulnerabilities(false), style), origin(v, style))
 		})

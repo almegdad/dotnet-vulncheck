@@ -30,10 +30,10 @@ $env:E2E_SUPPRESS = 'true'
 $stdout = (& $Tool $sample --no-restore) -join "`n"
 $all = (& $Tool $sample --no-restore --include-suppressed 2>$null) -join "`n"
 $env:E2E_SUPPRESS = $null
-Assert ($stdout -match 'Vulnerable packages \(2 unique, 3 in total\)') "the ignored finding was counted: $stdout"
+Assert ($stdout -match 'Vulnerable packages \(2 in 2 projects\)' -and $stdout -match 'Lib\.csproj \[net8\.0\] \(1 transitive\)') "the ignored finding was counted: $stdout"
 Assert ($stdout -match 'Ignored by NuGetAuditSuppress \(1\)\n-+\n  Lib\.csproj \[net8\.0\]:\n    - System\.Net\.Http 4\.3\.0 \(High\): GHSA-7jgj-8wvc-jh57') "the ignored finding is not listed: $stdout"
 
-Assert ($all -match 'Vulnerable packages \(2 unique, 4 in total\)' -and $all -notmatch 'Ignored by') "--include-suppressed did not count the suppressed finding: $all"
+Assert ($all -match 'Lib\.csproj \[net8\.0\] \(2 transitive\)' -and $all -notmatch 'Ignored by') "--include-suppressed did not count the suppressed finding: $all"
 Assert ($all -match 'brought in by Lib \(project\)') "the project reference is not marked: $all"
 
 # Needs api.osv.dev.
@@ -92,7 +92,7 @@ function Assert-Fallback($name) {
 	if ($sdk -like '8.*') {
 		Assert ($code -eq 2 -and -not $stdout) "${name}: SDK 8 must report an error: $details"
 	} else {
-		Assert ($code -eq 0 -and $stdout -match 'Vulnerable packages \(2 unique, 4 in total\)') "${name}: wrong result: $details"
+		Assert ($code -eq 0 -and $stdout -match 'Vulnerable packages \(2 in 2 projects\)') "${name}: wrong result: $details"
 	}
 }
 try {

@@ -17,8 +17,8 @@ restoring C:\src\Shop\Shop.slnx
 listing vulnerable packages
 looking up fixed versions on api.osv.dev (--no-fixes to skip)
 
-Vulnerable packages (8 unique, 15 in total)
--------------------------------------------
+Vulnerable packages (8 in 2 projects)
+-------------------------------------
   Shop.Api.csproj [net8.0] (8 transitive):
     - Azure.Identity 1.7.0 (High): brought in by Shop.Infrastructure (project)
     - Microsoft.Data.SqlClient 5.1.1 (High): brought in by Shop.Infrastructure (project)
@@ -110,7 +110,7 @@ the package. If you accept the risk for now,
 | `both` | One project references it, and another package brings it in too. |
 | `brought in by MailKit/4.7.1.1` | It is there because of MailKit, so try upgrading MailKit. |
 | `brought in by Shop.Infrastructure (project)` | It comes through another project of yours. Look under that project. |
-| `8 unique, 15 in total` | 8 different packages, found 15 times across your projects. |
+| `8 in 2 projects` | 8 different packages. One that is in both projects is listed twice, but counts once. |
 | `none yet` | At least one advisory has no fixed version. |
 | `unknown` | The lookup of the fixed version failed, or its data does not match NuGet's. |
 

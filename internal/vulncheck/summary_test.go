@@ -14,7 +14,7 @@ func TestSummaryShowsWhatBringsEachPackageIn(t *testing.T) {
 
 	var out strings.Builder
 	printSummary(&out, report, false, false)
-	want := "\nVulnerable packages (2)\n-----------------------\n" +
+	want := "\nVulnerable packages (2 in 1 project)\n------------------------------------\n" +
 		"  App.csproj [net8.0-windows] (1 direct, 1 transitive):\n" +
 		"    - Direct.Vuln 1.0.0 (High): direct dependency\n" +
 		"    - Deep.Vuln 2.1.0 (Moderate): brought in by Wrapper/3.0.0\n"
@@ -76,7 +76,7 @@ func TestSummaryListsIgnoredPackages(t *testing.T) {
 	report.Projects[0].ignore([]string{"https://github.com/advisories/GHSA-1", "https://github.com/advisories/GHSA-3"})
 	var out strings.Builder
 	printSummary(&out, report, false, false)
-	want := "\nVulnerable packages (1)\n-----------------------\n" +
+	want := "\nVulnerable packages (1 in 1 project)\n------------------------------------\n" +
 		"  App.csproj [net8.0] (1 direct):\n" +
 		"    - Both 1.0.0 (Low): direct dependency\n" +
 		"\nIgnored by NuGetAuditSuppress (2)\n---------------------------------\n" +
@@ -185,7 +185,7 @@ func TestSummaryShowsFixes(t *testing.T) {
 		"  Mapper.Long  direct      1.0.0    none yet  High\n" +
 		"  Mail         direct      1.0.0    4.16.0    Moderate\n" +
 		"  Json         direct      1.0.0    unknown   Low\n"
-	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "Vulnerable packages (3 unique, 4 in total)\n") {
+	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "Vulnerable packages (3 in 2 projects)\n") {
 		t.Errorf("summary =\n%s\nwant it to contain\n%s", out.String(), want)
 	}
 

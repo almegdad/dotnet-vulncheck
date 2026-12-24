@@ -38,3 +38,14 @@ func TestDependencyKind(t *testing.T) {
 		}
 	}
 }
+
+func TestCountVulnerableProjects(t *testing.T) {
+	vulnerable := Framework{TopLevelPackages: []Package{{ID: "A", ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High"}}}}}
+	report := &Report{Projects: []Project{
+		{Path: "Two.csproj", Frameworks: []Framework{vulnerable, vulnerable}},
+		{Path: "Clean.csproj"},
+	}}
+	if got := report.countVulnerableProjects(); got != 1 {
+		t.Errorf("got %d projects, want 1: frameworks and clean projects do not count", got)
+	}
+}
