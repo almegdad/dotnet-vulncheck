@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -61,9 +62,9 @@ func TestSummaryStartsWithRootCauses(t *testing.T) {
 	var out strings.Builder
 	printSummary(&out, report, false, false)
 	want := "\nFix these first (3 causes, 4 vulnerable packages)\n-------------------------------------------------\n" +
-		"  Mail 1.0.0 (High)\n    Why: vulnerable itself, and brings in 2 others\n    Fix: upgrade it, then run this again\n\n" +
-		"  Mapper 1.0.0 (High)\n    Why: vulnerable itself\n    Fix: upgrade it, then run this again\n\n" +
-		"  Log 2.0.0 (High)\n    Why: brings in Json 1.0.0\n    Fix: upgrade it, then run this again\n"
+		"  1. Mail 1.0.0 (High)\n     Why: vulnerable itself, and brings in 2 others\n     Fix: upgrade it, then run this again\n\n" +
+		"  2. Mapper 1.0.0 (High)\n     Why: vulnerable itself\n     Fix: upgrade it, then run this again\n\n" +
+		"  3. Log 2.0.0 (High)\n     Why: brings in Json 1.0.0\n     Fix: upgrade it, then run this again\n"
 	if !strings.HasSuffix(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to end with\n%s", out.String(), want)
 	}
@@ -223,6 +224,60 @@ func TestCausesCountOnlyExplainedPackages(t *testing.T) {
 	printSummary(&out, report, false, false)
 	if want := "\nFix these first (1 cause, 2 vulnerable packages)\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to contain %q", out.String(), want)
+	}
+}
+
+func TestCauseNumbersLineUp(t *testing.T) {
+	var causes []*rootCause
+	for range 10 {
+		causes = append(causes, &rootCause{name: "Top/1.0.0", own: &uniquePackage{packages: []*Package{{}}, vulnerabilities: []Vulnerability{{Severity: "High"}}}})
+	}
+	var out strings.Builder
+	printCauses(&out, causes, false)
+	for _, want := range []string{"\n   1. Top 1.0.0 (High)\n      Why:", "\n  10. Top 1.0.0 (High)\n      Why:"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in\n%s", want, out.String())
+		}
+	}
+}
+
+func TestSummaryListsProjectsAlphabetically(t *testing.T) {
+	packages := []Package{{ID: "A", ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High", AdvisoryURL: "https://example.com/a"}}}}
+	project := func(path string, frameworks ...string) Project {
+		p := Project{Path: path}
+		for _, f := range frameworks {
+			p.Frameworks = append(p.Frameworks, Framework{Framework: f, TopLevelPackages: slices.Clone(packages)})
+		}
+		return p
+	}
+	report := &Report{Projects: []Project{
+		project("a/Tests.csproj", "net8.0"), project("z/Api.csproj", "net8.0"), project("b/core.csproj", "net9.0", "net10.0"), project("a/Api.csproj", "net10.0"),
+	}}
+	headers := func() string {
+		var out strings.Builder
+		printSummary(&out, report, false, false)
+		var got []string
+		for line := range strings.Lines(out.String()) {
+			if name, rest, ok := strings.Cut(strings.TrimSpace(line), ".csproj ["); ok {
+				framework, _, _ := strings.Cut(rest, "]")
+				got = append(got, name+" "+framework)
+			}
+		}
+		return strings.Join(got, ", ")
+	}
+	const want = "Api net10.0, Api net8.0, core net9.0, core net10.0, Tests net8.0"
+	if got := headers(); got != want {
+		t.Errorf("projects = %s\nwant       %s", got, want)
+	}
+
+	for i := range report.Projects {
+		report.Projects[i].ignore([]string{"https://example.com/a"})
+	}
+	if got := headers(); got != want {
+		t.Errorf("ignored projects = %s\nwant               %s", got, want)
+	}
+	if report.Projects[0].Path != "a/Tests.csproj" {
+		t.Error("the JSON report must keep its order")
 	}
 }
 

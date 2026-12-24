@@ -114,9 +114,10 @@ func countPackages(packages iter.Seq[vulnerablePackage]) int {
 	return count
 }
 
-// printPackages writes one line per package, grouped by project and framework. Each
-// group has the worst severity first, then direct dependencies, then report order.
-// With counts, its title says how many packages are direct and transitive.
+// printPackages writes one line per package, grouped by project and framework, with
+// the projects in alphabetical order. Each group has the worst severity first, then
+// direct dependencies, then report order. With counts, its title says how many
+// packages are direct and transitive.
 func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func(*Package) severity, counts, color bool, describe func(vulnerablePackage) string) {
 	type group struct {
 		project   *Project
@@ -131,6 +132,14 @@ func printPackages(w io.Writer, packages iter.Seq[vulnerablePackage], worst func
 		}
 		byGroup[g] = append(byGroup[g], v)
 	}
+
+	// Stable, so that the frameworks of a project keep their order.
+	slices.SortStableFunc(order, func(a, b group) int {
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(filepath.Base(a.project.Path)), strings.ToLower(filepath.Base(b.project.Path))),
+			cmp.Compare(a.project.Path, b.project.Path),
+		)
+	})
 
 	for i, g := range order {
 		if i > 0 {
@@ -269,8 +278,8 @@ func (c *rootCause) size() int {
 	return len(c.bringsIn)
 }
 
-// printCauses writes what to fix first, with the reason and the fix. The title
-// counts only the vulnerable packages whose cause is known.
+// printCauses writes a numbered list of what to fix first, with the reason and the
+// fix. The title counts only the vulnerable packages whose cause is known.
 func printCauses(w io.Writer, causes []*rootCause, color bool) {
 	if len(causes) == 0 {
 		return // no path could be read
@@ -289,9 +298,11 @@ func printCauses(w io.Writer, causes []*rootCause, color bool) {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintf(w, "  %s (%s)\n", boldText(strings.Replace(c.name, "/", " ", 1), color), severityText(c.worst(), color))
-		fmt.Fprintf(w, "    %s %s\n", dimText("Why:", color), c.why())
-		fmt.Fprintf(w, "    %s %s\n", dimText("Fix:", color), c.fix(color))
+		number := fmt.Sprintf("%*d.", len(fmt.Sprint(len(causes))), i+1) // " 1." when there are 10 or more
+		indent := strings.Repeat(" ", len(number))
+		fmt.Fprintf(w, "  %s %s (%s)\n", number, boldText(strings.Replace(c.name, "/", " ", 1), color), severityText(c.worst(), color))
+		fmt.Fprintf(w, "  %s %s %s\n", indent, dimText("Why:", color), c.why())
+		fmt.Fprintf(w, "  %s %s %s\n", indent, dimText("Fix:", color), c.fix(color))
 	}
 }
 

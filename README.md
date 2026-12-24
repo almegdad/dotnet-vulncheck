@@ -53,17 +53,17 @@ Fixed versions (8)
 
 Fix these first (3 causes, 8 vulnerable packages)
 -------------------------------------------------
-  Microsoft.Data.SqlClient 5.1.1 (High)
-    Why: vulnerable itself, and brings in 4 others
-    Fix: upgrade to 5.1.3 or later, then run this again
+  1. Microsoft.Data.SqlClient 5.1.1 (High)
+     Why: vulnerable itself, and brings in 4 others
+     Fix: upgrade to 5.1.3 or later, then run this again
 
-  MailKit 4.7.1.1 (High)
-    Why: vulnerable itself, and brings in 2 others
-    Fix: upgrade to 4.16.0 or later, then run this again
+  2. MailKit 4.7.1.1 (High)
+     Why: vulnerable itself, and brings in 2 others
+     Fix: upgrade to 4.16.0 or later, then run this again
 
-  Serilog.AspNetCore 8.0.0 (High)
-    Why: brings in System.Text.Json 8.0.0
-    Fix: upgrade it, or add System.Text.Json 8.0.5 yourself
+  3. Serilog.AspNetCore 8.0.0 (High)
+     Why: brings in System.Text.Json 8.0.0
+     Fix: upgrade it, or add System.Text.Json 8.0.5 yourself
 ```
 
 </details>
