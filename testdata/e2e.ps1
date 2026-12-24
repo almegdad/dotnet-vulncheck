@@ -42,7 +42,7 @@ $fixes = (& $Tool $sample --no-restore --fail-on high) -join "`n"
 Assert ($LASTEXITCODE -eq 1) "expected exit code 1 with the fixed versions, got $LASTEXITCODE"
 Assert ($fixes -match 'Fixed versions \(2\)' -and $fixes -match 'System\.Net\.Http +transitive +4\.3\.0 +4\.3\.4 ') "the fixed versions are wrong: $fixes"
 $fixes = (& $Tool $sample --no-restore --no-fixes) -join "`n"
-Assert ($fixes -notmatch 'Fixed versions') "--no-fixes did not leave out the fixed versions: $fixes"
+Assert ($fixes -match 'Fixed versions \(not looked up\)' -and $fixes -match 'System\.Net\.Http +transitive +4\.3\.0 +- ') "--no-fixes: the table is wrong: $fixes"
 
 # A source without vulnerability data must not look like a clean result.
 $feed = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-feed-$PID"

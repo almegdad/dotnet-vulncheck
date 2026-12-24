@@ -10,10 +10,11 @@ import (
 	"strings"
 )
 
-// printSummary writes a short, human-readable list of vulnerable packages and
-// what brings each one in, and with showFixes the versions that fix them. The
-// style is for terminals, and also decides whether to add links.
-func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
+// printSummary writes a short, human-readable list of the vulnerable packages, what
+// brings each one in, and the versions that fix them. lookedUp is false when the user
+// skipped the lookup of those versions. The style is for terminals, and also decides
+// whether to add links.
+func printSummary(w io.Writer, r *Report, lookedUp bool, style textStyle) {
 	count := countPackages(r.vulnerablePackages())
 	unique := r.uniquePackages()
 	ignored := countPackages(r.ignoredPackages())
@@ -27,11 +28,8 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 		}
 		printTitle(w, fmt.Sprintf("Vulnerable packages (%d in %s)", len(unique), projects), style)
 		printPackages(w, r.vulnerablePackages(), (*Package).highestSeverity, true, style, func(v vulnerablePackage) string {
-			label := style.severity(v.Package.highestSeverity())
-			if !showFixes { // otherwise the links are in the table of fixed versions
-				label = severityLabel(v.Package.vulnerabilities(false), style)
-			}
-			return fmt.Sprintf("(%s): %s", label, origin(v, style))
+			// The links to the advisories are in the table of fixed versions.
+			return fmt.Sprintf("(%s): %s", style.severity(v.Package.highestSeverity()), origin(v, style))
 		})
 	case ignored > 0:
 		fmt.Fprintf(w, "no vulnerable packages found, except %d ignored\n", ignored)
@@ -47,8 +45,8 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 		})
 	}
 
-	if showFixes && count > 0 {
-		printFixes(w, unique, style)
+	if count > 0 {
+		printFixes(w, unique, lookedUp, style)
 	}
 
 	// The section is only useful when it is shorter than the list above.
@@ -58,12 +56,18 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 }
 
 // printFixes writes a table of the versions that fix each package. "none yet" and
-// "unknown" are different: unknown means that the lookup failed.
-func printFixes(w io.Writer, packages []*uniquePackage, style textStyle) {
+// "unknown" are different: unknown means that the lookup failed. Without a lookup, the
+// table still has every package once, with links to its advisories.
+func printFixes(w io.Writer, packages []*uniquePackage, lookedUp bool, style textStyle) {
+	fixText := (*uniquePackage).fixText
+	if !lookedUp {
+		fixText = func(*uniquePackage) (string, bool) { return "-", false }
+	}
+
 	const nameTitle, versionTitle, fixTitle = "Package", "Version", "Fixed in"
 	nameWidth, versionWidth, fixWidth, known := len(nameTitle), len(versionTitle), len(fixTitle), 0
 	for _, p := range packages {
-		fix, ok := p.fixText()
+		fix, ok := fixText(p)
 		if ok {
 			known++
 		}
@@ -73,13 +77,16 @@ func printFixes(w io.Writer, packages []*uniquePackage, style textStyle) {
 	}
 
 	title := fmt.Sprintf("Fixed versions (%d)", known)
-	if known < len(packages) {
+	switch {
+	case !lookedUp:
+		title = "Fixed versions (not looked up)"
+	case known < len(packages):
 		title = fmt.Sprintf("Fixed versions (%d of %d)", known, len(packages))
 	}
 	printTitle(w, title, style)
 	fmt.Fprintf(w, "  %s\n", style.dim(fmt.Sprintf("%-*s  Dependency  %-*s  %-*s  Severity", nameWidth, nameTitle, versionWidth, versionTitle, fixWidth, fixTitle)))
 	for _, p := range packages {
-		fix, ok := p.fixText()
+		fix, ok := fixText(p)
 		fixed := fix
 		if ok {
 			fixed = style.green(fix)

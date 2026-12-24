@@ -113,6 +113,7 @@ the package. If you accept the risk for now,
 | `8 in 2 projects` | 8 different packages. One that is in both projects is listed twice, but counts once. |
 | `none yet` | At least one advisory has no fixed version. |
 | `unknown` | The lookup of the fixed version failed, or its data does not match NuGet's. |
+| `-` | The fixed version was not looked up, because of `--no-fixes`. |
 
 "What to fix first" is sorted by the worst severity, then by the number of vulnerable
 packages behind each cause. A package with several causes counts for each of them. The

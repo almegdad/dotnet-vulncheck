@@ -18,8 +18,8 @@ func TestSummaryShowsWhatBringsEachPackageIn(t *testing.T) {
 		"  App.csproj [net8.0-windows] (1 direct, 1 transitive):\n" +
 		"    - Direct.Vuln 1.0.0 (High): direct dependency\n" +
 		"    - Deep.Vuln 2.1.0 (Moderate): brought in by Wrapper/3.0.0\n"
-	if out.String() != want {
-		t.Errorf("summary =\n%s\nwant\n%s", out.String(), want)
+	if !strings.HasPrefix(out.String(), want) {
+		t.Errorf("summary =\n%s\nwant it to start with\n%s", out.String(), want)
 	}
 }
 
@@ -83,8 +83,8 @@ func TestSummaryListsIgnoredPackages(t *testing.T) {
 		"  App.csproj [net8.0]:\n" +
 		"    - Both 1.0.0 (Critical): GHSA-1\n" +
 		"    - Only 2.0.0 (High): GHSA-3\n"
-	if out.String() != want {
-		t.Errorf("summary =\n%s\nwant\n%s", out.String(), want)
+	if !strings.HasPrefix(out.String(), want) {
+		t.Errorf("summary =\n%s\nwant it to start with\n%s", out.String(), want)
 	}
 	if got := report.highestSeverity(); got != severityLow {
 		t.Errorf("highestSeverity = %v, want Low: ignored findings must not count", got)
@@ -221,9 +221,6 @@ func TestSummaryListsWorstSeverityFirstInEachProject(t *testing.T) {
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to contain\n%s", out.String(), want)
 	}
-	if strings.Contains(out.String(), "Fixed versions") {
-		t.Error("--no-fixes should leave out the fixed versions")
-	}
 
 	report.Projects[0].ignore([]string{"https://example.com/DirectLow", "https://example.com/Worst"})
 	out.Reset()
@@ -237,11 +234,23 @@ func TestSummaryLinksEachAdvisoryOnce(t *testing.T) {
 	report := &Report{Projects: []Project{{Path: "A.csproj", Frameworks: []Framework{{Framework: "net8.0", TopLevelPackages: []Package{
 		{ID: "A", ResolvedVersion: "1.0.0", Vulnerabilities: []Vulnerability{{Severity: "High", AdvisoryURL: "https://example.com/a"}}},
 	}}}}}}
-	for _, showFixes := range []bool{true, false} {
+	for _, lookedUp := range []bool{true, false} {
 		var out strings.Builder
-		printSummary(&out, report, showFixes, true)
+		printSummary(&out, report, lookedUp, true)
 		if got := strings.Count(out.String(), "https://example.com/a"); got != 1 {
-			t.Errorf("showFixes %v: got %d links, want 1:\n%q", showFixes, got, out.String())
+			t.Errorf("lookedUp %v: got %d links, want 1:\n%q", lookedUp, got, out.String())
 		}
+	}
+}
+
+func TestSummaryWithoutLookup(t *testing.T) {
+	report, _ := loadFixtures(t)
+	var out strings.Builder
+	printSummary(&out, report, false, false)
+	want := "\nFixed versions (not looked up)\n------------------------------\n" +
+		"  Package      Dependency  Version  Fixed in  Severity\n" +
+		"  Direct.Vuln  direct      1.0.0    -         High\n"
+	if got := out.String(); !strings.Contains(got, want) {
+		t.Errorf("summary =\n%s\nwant it to contain\n%s", got, want)
 	}
 }

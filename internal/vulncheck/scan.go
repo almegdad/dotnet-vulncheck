@@ -53,7 +53,11 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 		}
 	}
 
-	if !opts.noFixes && report.highestSeverity() != severityNone {
+	switch {
+	case report.highestSeverity() == severityNone:
+	case opts.noFixes:
+		logf("not looking up fixed versions (--no-fixes)")
+	default:
 		logf("looking up fixed versions on api.osv.dev (--no-fixes to skip)")
 		if err := report.addFixedVersions(ctx, http.DefaultClient, osvURL); err != nil {
 			logf("warning: some fixed versions are unknown: %v", err)
