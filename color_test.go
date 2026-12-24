@@ -54,3 +54,22 @@ func TestNoColorOutsideTerminal(t *testing.T) {
 		t.Error("a writer that is not a file must not get colors")
 	}
 }
+
+func TestIsSafeLink(t *testing.T) {
+	for address, want := range map[string]bool{
+		"https://github.com/advisories/GHSA-9j88-vvj5-vhgr": true,
+		"http://example.com":            false,
+		"file:///C:/Windows":            false,
+		"javascript:alert(1)":           false,
+		"https://":                      false,
+		"":                              false,
+		"https://example.com/\x1b[2J":   false,
+		"https://example.com/\x07":      false,
+		"https://example.com/a b":       false,
+		"https://example.com/\u202egpj": false,
+	} {
+		if got := isSafeLink(address); got != want {
+			t.Errorf("isSafeLink(%q) = %v, want %v", address, got, want)
+		}
+	}
+}

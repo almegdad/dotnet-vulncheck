@@ -134,14 +134,41 @@ func listVulnerableArgs(sdkMajor int, input, nugetConfig string, sources []strin
 	return args
 }
 
-// projectAssetsFile asks MSBuild where the project's assets file is, which also
-// covers custom output layouts, and falls back to the default obj location.
-func (d *dotnet) projectAssetsFile(ctx context.Context, project string) string {
-	out, err := d.run(ctx, "msbuild", project, "-getProperty:ProjectAssetsFile", "-nologo")
-	if path := strings.TrimSpace(string(out)); err == nil && path != "" {
-		return path
+type projectSettings struct {
+	assetsFile string
+	suppressed []string // advisory URLs in NuGetAuditSuppress
+}
+
+// projectSettings asks MSBuild for the project's settings, which also covers
+// custom output layouts and items from Directory.Build.props. When that fails, it
+// returns the default assets file and nothing suppressed, together with the error.
+func (d *dotnet) projectSettings(ctx context.Context, project string) (projectSettings, error) {
+	out, err := d.run(ctx, "msbuild", project, "-getProperty:ProjectAssetsFile", "-getItem:NuGetAuditSuppress", "-nologo")
+	var settings projectSettings
+	if err == nil {
+		settings, err = parseProjectSettings(out)
 	}
-	return filepath.Join(filepath.Dir(project), "obj", "project.assets.json")
+	if settings.assetsFile == "" {
+		settings.assetsFile = filepath.Join(filepath.Dir(project), "obj", "project.assets.json")
+	}
+	return settings, err
+}
+
+func parseProjectSettings(out []byte) (projectSettings, error) {
+	var result struct {
+		Properties struct{ ProjectAssetsFile string }
+		Items      struct {
+			NuGetAuditSuppress []struct{ Identity string }
+		}
+	}
+	if err := json.Unmarshal(out, &result); err != nil {
+		return projectSettings{}, fmt.Errorf("parsing the output of 'dotnet msbuild': %w", err)
+	}
+	settings := projectSettings{assetsFile: result.Properties.ProjectAssetsFile}
+	for _, item := range result.Items.NuGetAuditSuppress {
+		settings.suppressed = append(settings.suppressed, item.Identity)
+	}
+	return settings, nil
 }
 
 // run returns the command's standard output, also when the command fails.

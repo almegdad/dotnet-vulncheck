@@ -12,6 +12,8 @@
   <ItemGroup>
 	<!-- Brings in System.Net.Http 4.3.0 and System.Text.RegularExpressions 4.3.0 (High). -->
 	<PackageReference Include="NETStandard.Library" Version="1.6.1" />
+	<!-- The end-to-end test sets this variable to check that suppressed advisories are ignored. -->
+	<NuGetAuditSuppress Include="https://github.com/advisories/GHSA-7jgj-8wvc-jh57" Condition="'$(E2E_SUPPRESS)' == 'true'" />
   </ItemGroup>
 
 </Project>

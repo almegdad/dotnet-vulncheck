@@ -71,7 +71,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		defer cancel()
 	}
 
-	logf := func(format string, a ...any) { fmt.Fprintf(stderr, format+"\n", a...) }
+	// Progress is dimmed so that the result stands out; warnings are not.
+	stderrColor, restoreStderr := startColor(stderr)
+	defer restoreStderr()
+	logf := func(format string, a ...any) {
+		line := fmt.Sprintf(format, a...)
+		fmt.Fprintln(stderr, dimText(line, stderrColor && !strings.HasPrefix(line, "warning:")))
+	}
 
 	report, scanErr := scan(ctx, opts, logf)
 	if report == nil {
@@ -87,8 +93,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		logf("report written to %s", opts.output)
 	}
 	color, restore := startColor(stdout)
+	defer restore()
 	printSummary(stdout, report, color)
-	restore()
 
 	if scanErr != nil {
 		fmt.Fprintln(stderr, "error:", scanErr)
@@ -98,7 +104,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	}
 	highest := report.highestSeverity()
-	printVerdict(stdout, highest, opts.failOn)
+	printVerdict(stdout, highest, opts.failOn, countPackages(report.ignoredPackages()), color)
 	if highest >= opts.failOn {
 		return exitVulnerable
 	}

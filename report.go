@@ -5,6 +5,7 @@ import (
 	"iter"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -60,6 +61,9 @@ type Package struct {
 type Vulnerability struct {
 	Severity    string `json:"severity"`
 	AdvisoryURL string `json:"advisoryurl"`
+
+	// Ignored is added for advisories the project lists in NuGetAuditSuppress.
+	Ignored bool `json:"ignored,omitempty"`
 }
 
 // vulnerablePackage is one vulnerable package of one project and framework.
@@ -70,9 +74,20 @@ type vulnerablePackage struct {
 	Transitive bool
 }
 
-// vulnerablePackages yields every vulnerable package in report order, top-level
-// packages before transitive ones within each project and framework.
+// vulnerablePackages yields every package with a vulnerability that is not ignored.
 func (r *Report) vulnerablePackages() iter.Seq[vulnerablePackage] {
+	return r.packages(func(p *Package) bool { return p.highestSeverity() != severityNone })
+}
+
+// ignoredPackages yields every package with an ignored vulnerability. A package
+// that also has other vulnerabilities is in vulnerablePackages too.
+func (r *Report) ignoredPackages() iter.Seq[vulnerablePackage] {
+	return r.packages(func(p *Package) bool { return p.highestIgnoredSeverity() != severityNone })
+}
+
+// packages yields the matching packages in report order, top-level packages
+// before transitive ones within each project and framework.
+func (r *Report) packages(match func(*Package) bool) iter.Seq[vulnerablePackage] {
 	return func(yield func(vulnerablePackage) bool) {
 		for i := range r.Projects {
 			project := &r.Projects[i]
@@ -80,13 +95,13 @@ func (r *Report) vulnerablePackages() iter.Seq[vulnerablePackage] {
 				framework := &project.Frameworks[j]
 				for k := range framework.TopLevelPackages {
 					pkg := &framework.TopLevelPackages[k]
-					if len(pkg.Vulnerabilities) > 0 && !yield(vulnerablePackage{project, framework.Framework, pkg, false}) {
+					if match(pkg) && !yield(vulnerablePackage{project, framework.Framework, pkg, false}) {
 						return
 					}
 				}
 				for k := range framework.TransitivePackages {
 					pkg := &framework.TransitivePackages[k]
-					if len(pkg.Vulnerabilities) > 0 && !yield(vulnerablePackage{project, framework.Framework, pkg, true}) {
+					if match(pkg) && !yield(vulnerablePackage{project, framework.Framework, pkg, true}) {
 						return
 					}
 				}
@@ -126,6 +141,32 @@ func (r *Report) highestSeverity() severity {
 	return highest
 }
 
+// ignore marks the vulnerabilities whose advisory URL is in suppressed. URLs must
+// match exactly, as they do for NuGet Audit.
+func (p *Project) ignore(suppressed []string) {
+	for _, framework := range p.Frameworks {
+		for _, packages := range [][]Package{framework.TopLevelPackages, framework.TransitivePackages} {
+			for _, pkg := range packages {
+				for i := range pkg.Vulnerabilities {
+					v := &pkg.Vulnerabilities[i]
+					v.Ignored = slices.Contains(suppressed, v.AdvisoryURL)
+				}
+			}
+		}
+	}
+}
+
+func (p *Project) hasVulnerabilities() bool {
+	for _, framework := range p.Frameworks {
+		for _, pkg := range framework.TopLevelPackages {
+			if len(pkg.Vulnerabilities) > 0 {
+				return true
+			}
+		}
+	}
+	return p.hasVulnerableTransitivePackages()
+}
+
 func (p *Project) hasVulnerableTransitivePackages() bool {
 	for _, framework := range p.Frameworks {
 		for _, pkg := range framework.TransitivePackages {
@@ -137,9 +178,25 @@ func (p *Project) hasVulnerableTransitivePackages() bool {
 	return false
 }
 
-func (p *Package) highestSeverity() severity {
-	highest := severityNone
+// vulnerabilities returns either the ignored vulnerabilities or the others.
+func (p *Package) vulnerabilities(ignored bool) []Vulnerability {
+	var found []Vulnerability
 	for _, v := range p.Vulnerabilities {
+		if v.Ignored == ignored {
+			found = append(found, v)
+		}
+	}
+	return found
+}
+
+// highestSeverity leaves out ignored vulnerabilities; it is none when all are ignored.
+func (p *Package) highestSeverity() severity { return highestOf(p.vulnerabilities(false)) }
+
+func (p *Package) highestIgnoredSeverity() severity { return highestOf(p.vulnerabilities(true)) }
+
+func highestOf(vulnerabilities []Vulnerability) severity {
+	highest := severityNone
+	for _, v := range vulnerabilities {
 		highest = max(highest, severityOf(v.Severity))
 	}
 	return highest

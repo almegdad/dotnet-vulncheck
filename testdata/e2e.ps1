@@ -18,9 +18,16 @@ Assert ($LASTEXITCODE -eq 1) "expected exit code 1 (High vulnerabilities found),
 # stdout has the summary and the verdict only: no JSON, no progress, no colors.
 $stdout = (& $Tool $sample --no-restore --fail-on high 2>$null) -join "`n"
 Assert ($LASTEXITCODE -eq 1) "expected exit code 1 without --output, got $LASTEXITCODE"
-Assert ($stdout -match 'Start with these 1 package') "the summary is missing from stdout: $stdout"
+Assert ($stdout -match 'Start with these packages \(1\)\n-+\n') "the summary is missing from stdout: $stdout"
 Assert ($stdout.EndsWith('failed: found High vulnerabilities (--fail-on high)')) "the verdict is not the last line: $stdout"
 Assert ($stdout -notmatch '"projects"|listing vulnerable|\x1b') "stdout has JSON, progress or color codes: $stdout"
+
+# An advisory suppressed in Lib only: ignored there, still reported in App.
+$env:E2E_SUPPRESS = 'true'
+$stdout = (& $Tool $sample --no-restore) -join "`n"
+$env:E2E_SUPPRESS = $null
+Assert ($stdout -match 'Vulnerable packages \(3\)') "the ignored finding was counted: $stdout"
+Assert ($stdout -match 'Ignored by NuGetAuditSuppress \(1\)\n-+\n  Lib\.csproj \[net8\.0\]\n    System\.Net\.Http 4\.3\.0 \(High\): GHSA-7jgj-8wvc-jh57') "the ignored finding is not listed: $stdout"
 
 # A source without vulnerability data must not look like a clean result.
 $feed = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-feed-$PID"

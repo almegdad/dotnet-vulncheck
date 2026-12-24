@@ -2,13 +2,17 @@ package main
 
 import (
 	"io"
+	"net/url"
 	"os"
+	"strings"
 )
 
 const (
-	ansiBrightRed = "\x1b[91m"
+	ansiBold      = "\x1b[1m"
+	ansiDim       = "\x1b[2m"
 	ansiRed       = "\x1b[31m"
 	ansiYellow    = "\x1b[33m"
+	ansiBrightRed = "\x1b[91m"
 	ansiReset     = "\x1b[0m"
 )
 
@@ -37,4 +41,34 @@ func severityText(s severity, color bool) string {
 	default:
 		return s.String()
 	}
+}
+
+func boldText(text string, color bool) string {
+	if !color {
+		return text
+	}
+	return ansiBold + text + ansiReset
+}
+
+func dimText(text string, color bool) string {
+	if !color {
+		return text
+	}
+	return ansiDim + text + ansiReset
+}
+
+// linkText makes text a clickable link in terminals that support it. The caller
+// must check the address with isSafeLink.
+func linkText(text, address string) string {
+	return "\x1b]8;;" + address + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+}
+
+// isSafeLink accepts only https addresses of printable ASCII characters, so that
+// an address can never send its own escape codes to the terminal.
+func isSafeLink(address string) bool {
+	if strings.ContainsFunc(address, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return false
+	}
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == "https" && u.Host != ""
 }

@@ -112,3 +112,18 @@ func TestParseSDKVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestParseProjectSettings(t *testing.T) {
+	got, err := parseProjectSettings([]byte(`{
+  "Properties": { "ProjectAssetsFile": "C:\\repo\\obj\\project.assets.json" },
+  "Items": { "NuGetAuditSuppress": [{ "Identity": "https://github.com/advisories/GHSA-1", "Filename": "GHSA-1" }] }
+}`))
+	want := projectSettings{assetsFile: `C:\repo\obj\project.assets.json`, suppressed: []string{"https://github.com/advisories/GHSA-1"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("parseProjectSettings = %+v, %v; want %+v", got, err, want)
+	}
+
+	if got, err := parseProjectSettings([]byte("not JSON")); err == nil || got.suppressed != nil {
+		t.Errorf("invalid output: got %+v, %v; want an error and nothing suppressed", got, err)
+	}
+}

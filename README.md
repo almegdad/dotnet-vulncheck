@@ -18,7 +18,8 @@ restoring C:\src\Shop\Shop.slnx
 listing vulnerable packages
 report written to vulns.json
 
-15 vulnerable package(s):
+Vulnerable packages (15)
+------------------------
   Shop.Api.csproj [net8.0]
     Azure.Identity 1.7.0 (High): brought in by Shop.Infrastructure/1.0.0
     MailKit 4.7.1.1 (Moderate): brought in by Shop.Infrastructure/1.0.0
@@ -37,10 +38,11 @@ report written to vulns.json
     System.IdentityModel.Tokens.Jwt 6.24.0 (Moderate): brought in by Microsoft.Data.SqlClient/5.1.1
     System.Security.Cryptography.Pkcs 8.0.0 (High): brought in by MailKit/4.7.1.1
 
-Start with these 3 package(s):
-  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more, worst: High
-  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more, worst: High
-  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package(s), worst: High
+Start with these packages (3)
+-----------------------------
+  Microsoft.Data.SqlClient 5.1.1 (High): vulnerable itself, and brings in 4 more: 2 High, 2 Moderate
+  MailKit 4.7.1.1 (Moderate): vulnerable itself, and brings in 2 more: 1 High, 1 Moderate
+  Serilog.AspNetCore 8.0.0: brings in 1 vulnerable package: 1 High
 ```
 
 </details>
@@ -55,7 +57,7 @@ Start with these 3 package(s):
    dotnet vulncheck
    ```
 
-3. Go to "Start with these" at the end. It lists the few packages behind all the
+3. Go to "Start with these packages" at the end. It lists the few packages behind all the
    findings, worst severity first. Upgrade, remove, or report them upstream.
 
 The list above it shows every finding. For example:
@@ -147,7 +149,7 @@ version.
   own builds use. If that SDK is not installed, `dotnet vulncheck` fails
   before the tool starts, because the dotnet host resolves the SDK first;
   `dotnet-vulncheck` then reports the same error with exit code 2.
-- Go 1.24 or later to build. No third-party Go modules.
+- Go 1.27 or later to build. No third-party Go modules.
 
 </details>
 
@@ -190,7 +192,7 @@ The summary goes to stdout, so `dotnet vulncheck > result.txt` saves it. Progres
 warnings, and errors go to stderr. The JSON report is written only with
 `--output`.
 
-"Start with these" looks past your own projects to the first NuGet package on each
+"Start with these packages" looks past your own projects to the first NuGet package on each
 path, and counts each vulnerable package once for the whole solution. Packages are
 sorted by the worst severity, their own or one they bring in, then by how many
 vulnerable packages are behind them. A package
@@ -199,7 +201,9 @@ newer version exists or fixes the problem. The section is left out when it would
 not be shorter than the list.
 
 In a terminal, the summary shows critical severities in bright red, high in red,
-and moderate in yellow. Redirected output has no colors, and setting the `NO_COLOR` environment
+and moderate in yellow. The word `advisory` after a severity is a link: Ctrl+click
+it (Cmd+click on macOS) to read about the vulnerability. Redirected output has no
+colors or links, and setting the `NO_COLOR` environment
 variable turns them off. The JSON report is never colored.
 
 </details>
@@ -257,11 +261,26 @@ whose paths could not be computed):
 - `dependencyGraph`: paths from those direct dependencies to the package,
   shortest first, at most `--max-paths` per direct dependency.
 
-The vulnerability data is the same as NuGet Audit's. Advisories you suppressed
-with `NuGetAuditSuppress` are still reported. The JSON report has the full
-dependency paths.
+The vulnerability data is the same as NuGet Audit's. Suppressed advisories stay in
+the report, with `"ignored": true`.
 
 </details>
+
+## Ignoring a vulnerability
+
+If you have accepted a risk, list the advisory in the project file, or in
+`Directory.Build.props` for all projects. NuGet Audit uses the same setting, so
+one entry silences both:
+
+```xml
+<ItemGroup>
+  <!-- Why it is safe to ignore, and until when. -->
+  <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-7jgj-8wvc-jh57" />
+</ItemGroup>
+```
+
+Ignored findings do not count for `--fail-on`, but the summary always lists them.
+Other advisories for the same package are still reported.
 
 ## CI examples
 
@@ -304,7 +323,7 @@ no Go. Either way works on either CI system.
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.4.0/dotnet-vulncheck_0.4.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.5.0/dotnet-vulncheck_0.5.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
@@ -340,7 +359,6 @@ above, or add nuget.org to `auditSources` in NuGet.config (SDK 9 or later).
 
 ## Limitations
 
-- Advisories suppressed with `NuGetAuditSuppress` are still reported.
 - Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
   has the same packages for this purpose.
 - .NET 10 and later prune packages the framework already provides, so old
@@ -380,9 +398,10 @@ covers every finding in a solution in one run.
 3. One vulnerable-package list for the whole input:
    - SDK 10 and later: `dotnet package list --project <input> --no-restore ...`
    - SDK 8 and 9: `dotnet list <input> package ...`
-4. For each project with vulnerable transitive packages:
-   - find `project.assets.json` with `dotnet msbuild -getProperty:ProjectAssetsFile`
-     (falling back to `obj/project.assets.json`);
+4. For each project with vulnerable packages, ask `dotnet msbuild` for the location
+   of `project.assets.json` (falling back to `obj/project.assets.json`) and for the
+   advisories in `NuGetAuditSuppress`.
+5. For each project with vulnerable transitive packages:
    - build the resolved dependency graph for each target framework;
    - list the paths from the direct dependencies to each vulnerable package.
 
@@ -406,7 +425,7 @@ One package, one binary. The flow is `main → scan → dotnet / assets → grap
 | `graph.go` | Builds the resolved dependency graph and finds the paths. |
 | `report.go` | JSON report types and severity handling. |
 | `summary.go` | The human-readable summary and the `--fail-on` verdict. |
-| `color.go` | Severity colors, and when to use them. `color_windows.go` and `color_other.go` detect the terminal. |
+| `color.go` | Colors, bold titles and links, and when to use them. `color_windows.go` and `color_other.go` detect the terminal. |
 
 Each file has a matching `_test.go`, except the two platform files, which
 `color_test.go` covers. The shared test fixtures (a sample

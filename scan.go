@@ -42,11 +42,20 @@ func scan(ctx context.Context, opts options, logf func(string, ...any)) (*Report
 	errs := []error{err} // errors.Join drops it when nil
 	for i := range report.Projects {
 		project := &report.Projects[i]
+		if !project.hasVulnerabilities() {
+			continue
+		}
+
+		settings, err := cli.projectSettings(ctx, project.Path)
+		if err != nil {
+			logf("warning: cannot read the settings of %s, so NuGetAuditSuppress is not applied: %v", project.Path, err)
+		}
+		project.ignore(settings.suppressed)
 		if !project.hasVulnerableTransitivePackages() {
 			continue
 		}
 
-		assets, err := readAssets(cli.projectAssetsFile(ctx, project.Path))
+		assets, err := readAssets(settings.assetsFile)
 		if err != nil {
 			project.Error = err.Error()
 			errs = append(errs, fmt.Errorf("%s: %w", project.Path, err))
