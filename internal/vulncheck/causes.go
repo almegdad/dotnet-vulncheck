@@ -73,8 +73,9 @@ func (c *rootCause) size() int {
 }
 
 // printCauses writes a numbered list of what to fix first, with the reason and the
-// fix. The title counts only the vulnerable packages whose cause is known.
-func printCauses(w io.Writer, causes []*rootCause, style textStyle) {
+// fix. total is the number of vulnerable packages; the title says "all" only when the
+// causes of all of them are known.
+func printCauses(w io.Writer, causes []*rootCause, total int, style textStyle) {
 	if len(causes) == 0 {
 		return // no path could be read
 	}
@@ -87,7 +88,15 @@ func printCauses(w io.Writer, causes []*rootCause, style textStyle) {
 			explained[key] = true
 		}
 	}
-	printTitle(w, fmt.Sprintf("Fix these first (%s, %s)", plural(len(causes), "cause"), plural(len(explained), "vulnerable package")), style)
+	subject := "1 package causes"
+	if len(causes) > 1 {
+		subject = fmt.Sprintf("%d packages cause", len(causes))
+	}
+	amount := fmt.Sprintf("all %d", total)
+	if len(explained) < total {
+		amount = fmt.Sprintf("%d of %d", len(explained), total)
+	}
+	printTitle(w, fmt.Sprintf("What to fix first (%s %s vulnerable ones)", subject, amount), style)
 	for i, c := range causes {
 		if i > 0 {
 			fmt.Fprintln(w)
@@ -98,13 +107,6 @@ func printCauses(w io.Writer, causes []*rootCause, style textStyle) {
 		fmt.Fprintf(w, "  %s %s %s\n", indent, style.dim("Why:"), c.why())
 		fmt.Fprintf(w, "  %s %s %s\n", indent, style.dim("Fix:"), c.fix(style))
 	}
-}
-
-func plural(count int, noun string) string {
-	if count == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", count, noun)
 }
 
 func (c *rootCause) why() string {

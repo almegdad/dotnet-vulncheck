@@ -21,7 +21,7 @@ Assert ($LASTEXITCODE -eq 1) "expected exit code 1 (High vulnerabilities found),
 # stdout has the summary and the verdict only: no JSON, no progress, no colors.
 $stdout = (& $Tool $sample --no-restore --fail-on high 2>$null) -join "`n"
 Assert ($LASTEXITCODE -eq 1) "expected exit code 1 without --output, got $LASTEXITCODE"
-Assert ($stdout -match 'Fix these first \(1 cause, 2 vulnerable packages\)\n-+\n') "the summary is missing from stdout: $stdout"
+Assert ($stdout -match 'What to fix first \(1 package causes all 2 vulnerable ones\)\n-+\n') "the summary is missing from stdout: $stdout"
 Assert ($stdout.EndsWith('failed: found High vulnerabilities (--fail-on high)')) "the verdict is not the last line: $stdout"
 Assert ($stdout -notmatch '"projects"|listing vulnerable|\x1b') "stdout has JSON, progress or color codes: $stdout"
 

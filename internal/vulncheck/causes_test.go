@@ -25,7 +25,7 @@ func TestSummaryStartsWithRootCauses(t *testing.T) {
 
 	var out strings.Builder
 	printSummary(&out, report, false, false)
-	want := "\nFix these first (3 causes, 4 vulnerable packages)\n-------------------------------------------------\n" +
+	want := "\nWhat to fix first (3 packages cause all 4 vulnerable ones)\n----------------------------------------------------------\n" +
 		"  1. Mail 1.0.0 (High)\n     Why: vulnerable itself, and brings in 2 others\n     Fix: upgrade it, then run this again\n\n" +
 		"  2. Mapper 1.0.0 (High)\n     Why: vulnerable itself\n     Fix: upgrade it, then run this again\n\n" +
 		"  3. Log 2.0.0 (High)\n     Why: brings in Json 1.0.0\n     Fix: upgrade it, then run this again\n"
@@ -100,7 +100,7 @@ func TestCausesCountOnlyExplainedPackages(t *testing.T) {
 	}}}}}
 	var out strings.Builder
 	printSummary(&out, report, false, false)
-	if want := "\nFix these first (1 cause, 2 vulnerable packages)\n"; !strings.Contains(out.String(), want) {
+	if want := "\nWhat to fix first (1 package causes 2 of 3 vulnerable ones)\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("summary =\n%s\nwant it to contain %q", out.String(), want)
 	}
 }
@@ -111,7 +111,7 @@ func TestCauseNumbersLineUp(t *testing.T) {
 		causes = append(causes, &rootCause{name: "Top/1.0.0", own: &uniquePackage{packages: []*Package{{}}, vulnerabilities: []Vulnerability{{Severity: "High"}}}})
 	}
 	var out strings.Builder
-	printCauses(&out, causes, false)
+	printCauses(&out, causes, 1, false)
 	for _, want := range []string{"\n   1. Top 1.0.0 (High)\n      Why:", "\n  10. Top 1.0.0 (High)\n      Why:"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())

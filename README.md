@@ -51,8 +51,8 @@ Fixed versions (8)
   MimeKit                                transitive  4.7.1    4.15.1    Moderate
   System.IdentityModel.Tokens.Jwt        transitive  6.24.0   6.34.0    Moderate
 
-Fix these first (3 causes, 8 vulnerable packages)
--------------------------------------------------
+What to fix first (3 packages cause all 8 vulnerable ones)
+----------------------------------------------------------
   1. Microsoft.Data.SqlClient 5.1.1 (High)
      Why: vulnerable itself, and brings in 4 others
      Fix: upgrade to 5.1.3 or later, then run this again
@@ -78,7 +78,7 @@ Fix these first (3 causes, 8 vulnerable packages)
    dotnet vulncheck
    ```
 
-3. Go to "Fix these first" at the end. It lists the few packages behind the findings,
+3. Go to "What to fix first" at the end. It lists the few packages behind the findings,
    worst severity first, with why each one is there and how to fix it.
 
 The list above it shows every finding. For example:
@@ -102,7 +102,7 @@ whether you reference it yourself (`direct`), other packages bring it in
 
 ## Fix what it finds
 
-1. Upgrade the packages under "Fix these first". On newer SDKs,
+1. Upgrade the packages under "What to fix first". On newer SDKs,
    `dotnet package update --vulnerable` can upgrade the vulnerable packages you
    reference yourself.
 2. Run `dotnet vulncheck` again. A new version of a package can still
@@ -280,7 +280,7 @@ The summary goes to stdout, so `dotnet vulncheck > result.txt` saves it. Progres
 warnings, and errors go to stderr. The JSON report is written only with
 `--output`.
 
-"Fix these first" looks past your own projects to the first NuGet package on each
+"What to fix first" looks past your own projects to the first NuGet package on each
 path, and counts each vulnerable package once for the whole solution. Packages are
 sorted by the worst severity, their own or one they bring in, then by how many
 vulnerable packages are behind them. A package

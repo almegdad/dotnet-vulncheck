@@ -47,7 +47,7 @@ func printSummary(w io.Writer, r *Report, showFixes bool, style textStyle) {
 
 	// The section is only useful when it is shorter than the list above.
 	if causes := rootCauses(r); len(causes) < count {
-		printCauses(w, causes, style)
+		printCauses(w, causes, len(unique), style)
 	}
 }
 
