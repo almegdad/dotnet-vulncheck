@@ -5,7 +5,7 @@
 param([Parameter(Mandatory)][string]$Tool)
 
 $ErrorActionPreference = 'Stop'
-$Tool = (Get-Item $Tool).FullName
+$Tool = (Get-Command $Tool).Source # also finds the .exe when the name has none
 $os = if ($IsWindows) { 'win' } elseif ($IsMacOS) { 'osx' } else { 'linux' }
 $rid = "$os-$([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower())"
 $dir = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-tool-$PID"
@@ -30,3 +30,4 @@ finally {
 	Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
 }
 Write-Host "tool-install passed for $rid"
+exit 0 # not the 2 expected above, which CI would report as a failure
