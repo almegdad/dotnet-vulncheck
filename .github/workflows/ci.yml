@@ -16,12 +16,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         dotnet: ['8.0.x', '9.0.x', '10.0.x', '11.0.x']
-        include:
-          - os: macos-latest # only one, because these machines are often busy
-            dotnet: '11.0.x'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
@@ -61,7 +58,19 @@ jobs:
         shell: pwsh
         run: ./testdata/tool-install.ps1 -Tool ./dotnet-vulncheck
 
-  # On a version tag, after all tests pass: build every platform and publish a GitHub release.
+  # Its own job, so that a release does not wait for it: GitHub often has no free macOS
+  # machine. When it did not run, use "Re-run failed jobs" later.
+  test-macos:
+    strategy:
+      matrix:
+        os: [macos-latest]
+        dotnet: ['11.0.x']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps: *test-steps
+
+  # On a version tag, after the Linux and Windows tests pass: build every platform and
+  # publish a GitHub release.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
