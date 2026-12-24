@@ -20,6 +20,8 @@ const minSDKMajor = 8
 // restores by default, which this tool turns off because it restores explicitly.
 const nounFirstSDKMajor = 10
 
+const nugetOrgURL = "https://api.nuget.org/v3/index.json"
+
 // dotnet runs .NET CLI commands. Every command runs in the input's directory so
 // the SDK chosen by the repository's global.json is used, the same one its own
 // builds use.
@@ -39,13 +41,13 @@ func newDotnet(ctx context.Context, dir string) (*dotnet, error) {
 	d := &dotnet{dir: dir}
 	out, err := d.run(ctx, "--version")
 	if err != nil {
-		return nil, fmt.Errorf("checking the .NET SDK version: %w", err)
+		return nil, fmt.Errorf("the .NET SDK does not work here\nhint: install SDK %d or later, or check global.json in %s\n%w", minSDKMajor, dir, err)
 	}
 	if d.sdk, err = parseSDKVersion(string(out)); err != nil {
 		return nil, err
 	}
 	if d.sdk.major < minSDKMajor {
-		return nil, fmt.Errorf(".NET SDK %s is not supported; SDK %d.0 or later is required (check global.json in %s)", d.sdk, minSDKMajor, dir)
+		return nil, fmt.Errorf(".NET SDK %s is too old\nhint: install SDK %d or later, or check global.json in %s", d.sdk, minSDKMajor, dir)
 	}
 	return d, nil
 }
@@ -67,8 +69,10 @@ func parseSDKVersion(s string) (sdkVersion, error) {
 }
 
 func (d *dotnet) restore(ctx context.Context, input, nugetConfig string) error {
-	_, err := d.run(ctx, restoreArgs(input, nugetConfig)...)
-	return err
+	if _, err := d.run(ctx, restoreArgs(input, nugetConfig)...); err != nil {
+		return fmt.Errorf("the restore failed, so the result can be incomplete\nhint: fix the problem below, or add --no-restore if the packages are already restored\n%w", err)
+	}
+	return nil
 }
 
 // restoreArgs turns NuGet Audit off for this restore only: the scan that follows
@@ -88,7 +92,7 @@ func (d *dotnet) listVulnerable(ctx context.Context, input, nugetConfig string, 
 	out, runErr := d.run(ctx, listVulnerableArgs(d.sdk.major, input, nugetConfig, sources)...)
 	report, err := parseVulnerable(out, runErr)
 	if err != nil && strings.Contains(err.Error(), "401") {
-		err = fmt.Errorf("%w\nhint: a package source needs authentication. Vulnerability data comes from nuget.org, so add --source https://api.nuget.org/v3/index.json to avoid private feeds", err)
+		err = fmt.Errorf("a package source needs a login\nhint: vulnerability data comes from nuget.org, so add --source %s to avoid private feeds\n%w", nugetOrgURL, err)
 	}
 	return report, err
 }
@@ -133,6 +137,39 @@ func listVulnerableArgs(sdkMajor int, input, nugetConfig string, sources []strin
 	}
 	return args
 }
+
+// nugetOrgAuditConfig writes a temporary NuGet.config that takes vulnerability data
+// from nuget.org. nuget.org is an audit source only: NuGet downloads its public list
+// and compares it on this computer. As a package source, it would be asked about
+// every package by name, private ones included. An empty folder is the only package
+// source, so SDK 8, which has no audit sources, finds nothing and is not trusted.
+func nugetOrgAuditConfig() (path string, remove func(), err error) {
+	dir, err := os.MkdirTemp("", "dotnet-vulncheck-")
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { os.RemoveAll(dir) }
+
+	path = filepath.Join(dir, "nuget.config")
+	if err := os.WriteFile(path, []byte(nugetOrgAuditXML), 0o600); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return path, remove, nil
+}
+
+const nugetOrgAuditXML = `<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="none" value="." />
+  </packageSources>
+  <auditSources>
+    <clear />
+    <add key="nuget.org" value="` + nugetOrgURL + `" />
+  </auditSources>
+</configuration>
+`
 
 type projectSettings struct {
 	assetsFile string

@@ -1,7 +1,10 @@
 package vulncheck
 
 import (
+	"encoding/xml"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -125,5 +128,39 @@ func TestParseProjectSettings(t *testing.T) {
 
 	if got, err := parseProjectSettings([]byte("not JSON")); err == nil || got.suppressed != nil {
 		t.Errorf("invalid output: got %+v, %v; want an error and nothing suppressed", got, err)
+	}
+}
+
+// NuGet asks package sources about packages by name, so nuget.org must only be an
+// audit source in the automatic fallback.
+func TestFallbackConfigDoesNotSendPackageNames(t *testing.T) {
+	path, remove, err := nugetOrgAuditConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type source struct {
+		Value string `xml:"value,attr"`
+	}
+	var config struct {
+		Packages []source `xml:"packageSources>add"`
+		Audit    []source `xml:"auditSources>add"`
+	}
+	if err := xml.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	if want := []source{{"."}}; !reflect.DeepEqual(config.Packages, want) {
+		t.Errorf("package sources = %v, want only the empty folder", config.Packages)
+	}
+	if want := []source{{nugetOrgURL}}; !reflect.DeepEqual(config.Audit, want) {
+		t.Errorf("audit sources = %v, want %v", config.Audit, want)
+	}
+
+	remove()
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Error("the temporary folder was not removed")
 	}
 }

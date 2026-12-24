@@ -9,7 +9,10 @@ $sample = Join-Path $PSScriptRoot 'sample'
 $report = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-e2e-$PID.json"
 
 function Assert($condition, $message) {
-	if (-not $condition) { throw "e2e: $message" }
+	if ($condition) { return }
+	# GitHub shows this on the run's page, also without the log.
+	if ($env:GITHUB_ACTIONS) { Write-Host "::error::$($message -replace '%', '%25' -replace "`r" -replace "`n", '%0A')" }
+	throw "e2e: $message"
 }
 
 & $Tool $sample --fail-on high --output $report
@@ -72,4 +75,64 @@ Assert (($lib.topLevelDependency -join ',') -eq 'NETStandard.Library/1.6.1') "Li
 Push-Location $sample
 $sdk = dotnet --version
 Pop-Location
+
+# A copy of the sample whose own package sources cannot show vulnerabilities. The
+# tool must use nuget.org instead, except on SDK 8, where it must report an error.
+$copy = Join-Path ([IO.Path]::GetTempPath()) "dotnet-vulncheck-copy-$PID"
+$log = "$copy/log.txt"
+Copy-Item $sample $copy -Recurse
+function Set-Source($attributes) {
+	Set-Content "$copy/nuget.config" "<configuration><packageSources><clear /><add key=`"own`" $attributes /></packageSources></configuration>"
+}
+function Assert-Fallback($name) {
+	$stdout = (& $Tool $copy --no-restore 2>$log) -join "`n"
+	$code = $LASTEXITCODE
+	$details = "exit code $code`n$stdout`n$(Get-Content $log -Raw)"
+	Assert ((Get-Content $log -Raw) -match 'trying nuget\.org instead') "${name}: no fallback: $details"
+	if ($sdk -like '8.*') {
+		Assert ($code -eq 2 -and -not $stdout) "${name}: SDK 8 must report an error: $details"
+	} else {
+		Assert ($code -eq 0 -and $stdout -match 'Vulnerable packages \(2 unique, 4 in total\)') "${name}: wrong result: $details"
+	}
+}
+try {
+	& $Tool $copy --no-fixes *> $log
+	Assert ($LASTEXITCODE -eq 0) "the copy of the sample does not work: $(Get-Content $log -Raw)"
+
+	New-Item -ItemType Directory "$copy/empty" | Out-Null
+	Set-Source 'value="empty"'
+	Assert-Fallback 'source without vulnerability data'
+
+	# A private feed that asks for a login.
+	$port = Get-Random -Minimum 20000 -Maximum 40000
+	$server = Start-ThreadJob -ArgumentList $port {
+		$listener = [Net.HttpListener]::new()
+		$listener.Prefixes.Add("http://localhost:$($args[0])/")
+		$listener.Start()
+		while ($true) { $response = $listener.GetContext().Response; $response.StatusCode = 401; $response.Close() }
+	}
+	try {
+		$status = 0
+		for ($i = 0; $i -lt 50 -and $status -ne 401; $i++) {
+			Start-Sleep -Milliseconds 100
+			try { $status = [int](Invoke-WebRequest "http://localhost:$port/" -SkipHttpErrorCheck).StatusCode } catch { }
+		}
+		Assert ($status -eq 401) "the test server does not work: $(Receive-Job $server 2>&1)"
+		Set-Source "value=`"http://localhost:$port/v3/index.json`" allowInsecureConnections=`"true`""
+		Assert-Fallback 'source that needs a login'
+	} finally {
+		Stop-Job $server -ErrorAction SilentlyContinue
+	}
+
+	# A failed restore: the findings are shown, but the exit code says it is incomplete.
+	Set-Source 'value="empty"'
+	$lib = "$copy/Lib/Lib.csproj"
+	(Get-Content $lib -Raw).Replace('</Project>', '<ItemGroup><PackageReference Include="DotnetVulncheck.Missing" Version="1.0.0" /></ItemGroup></Project>') | Set-Content $lib
+	$stdout = (& $Tool $copy 2>$log) -join "`n"
+	$details = "exit code $LASTEXITCODE`n$stdout`n$(Get-Content $log -Raw)"
+	Assert ($LASTEXITCODE -eq 2 -and (Get-Content $log -Raw) -match 'error: the restore failed') "failed restore: $details"
+	Assert ($sdk -like '8.*' -or $stdout -match 'System\.Net\.Http 4\.3\.0') "failed restore: the findings are missing: $details"
+} finally {
+	Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue
+}
 Write-Host "e2e passed with .NET SDK $sdk"

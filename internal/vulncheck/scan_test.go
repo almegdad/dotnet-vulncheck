@@ -139,3 +139,23 @@ func TestAnnotateReportsUnknownFrameworkAndContinues(t *testing.T) {
 		t.Error("frameworks after the failing one must still be annotated")
 	}
 }
+
+func TestTrusted(t *testing.T) {
+	found, _ := loadFixtures(t)
+	found.Sources = []string{"https://pkgs.example.com/v3/index.json"}
+	tests := []struct {
+		name   string
+		report *Report
+		want   bool
+	}{
+		{"nothing found on nuget.org", &Report{Sources: []string{nugetOrgURL}}, true},
+		{"nothing found elsewhere", &Report{Sources: []string{"https://pkgs.example.com/v3/index.json"}}, false},
+		{"findings count from any source", found, true},
+	}
+	for _, tt := range tests {
+		report, err := trusted(tt.report, nil)
+		if (report != nil) != tt.want || (err == nil) != tt.want {
+			t.Errorf("%s: report = %v, error = %v; want trusted: %v", tt.name, report != nil, err, tt.want)
+		}
+	}
+}

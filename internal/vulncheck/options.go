@@ -108,8 +108,8 @@ func (opts *options) resolvePaths() error {
 		return fmt.Errorf("input %s does not exist", opts.input)
 	}
 	if info.IsDir() {
-		if sln, ok := onlySolution(opts.input); ok {
-			opts.input = sln
+		if opts.input, err = findInput(opts.input); err != nil {
+			return err
 		}
 	}
 	if opts.nugetConfig != "" {
@@ -123,26 +123,37 @@ func (opts *options) resolvePaths() error {
 	return nil
 }
 
-// onlySolution returns the directory's solution file when there is exactly one.
-// dotnet itself refuses a directory that also holds a project file, which is
-// common at repository roots (for example a build project next to the solution).
-// Any other layout is left for dotnet to resolve or report.
-func onlySolution(dir string) (string, bool) {
+// findInput returns the solution or project to scan in a directory. A single
+// solution wins over project files next to it, which is common at repository roots;
+// dotnet itself refuses that. It never guesses between several files.
+func findInput(dir string) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return "", false
+		return "", err
 	}
-	var found []string
+	var solutions, projects []string
 	for _, e := range entries {
-		ext := strings.ToLower(filepath.Ext(e.Name()))
-		if !e.IsDir() && (ext == ".sln" || ext == ".slnx") {
-			found = append(found, filepath.Join(dir, e.Name()))
+		switch ext := strings.ToLower(filepath.Ext(e.Name())); {
+		case e.IsDir():
+		case ext == ".sln" || ext == ".slnx":
+			solutions = append(solutions, e.Name())
+		case strings.HasSuffix(ext, "proj"):
+			projects = append(projects, e.Name())
 		}
 	}
-	if len(found) != 1 {
-		return "", false
+
+	found, kind := solutions, "solutions"
+	if len(found) == 0 {
+		found, kind = projects, "projects"
 	}
-	return found[0], true
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("there is no solution or project in %s\nhint: go to the folder that has one, or add its path: dotnet vulncheck path/to/App.sln", dir)
+	case 1:
+		return filepath.Join(dir, found[0]), nil
+	default:
+		return "", fmt.Errorf("there are %d %s in %s: %s\nhint: choose one, for example: dotnet vulncheck \"%s\"", len(found), kind, dir, strings.Join(found, ", "), filepath.Join(dir, found[0]))
+	}
 }
 
 // printUsage prints help in the style of the dotnet CLI, which the tool is usually run through.

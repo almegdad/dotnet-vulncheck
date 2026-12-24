@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -54,21 +55,32 @@ func TestParseOptionsPath(t *testing.T) {
 	}
 }
 
-func TestDirectoryWithoutSingleSolutionIsLeftToDotnet(t *testing.T) {
-	for name, files := range map[string][]string{
-		"project only":    {"App.csproj"},
-		"two solutions":   {"A.sln", "B.slnx"},
-		"no project file": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
+func TestFindInput(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		want  string
+		err   string
+	}{
+		{"one solution", []string{"App.sln", "Build.csproj", "Other.csproj"}, "App.sln", ""},
+		{"one project", []string{"App.csproj", "README.md"}, "App.csproj", ""},
+		{"several solutions", []string{"A.sln", "B.slnx"}, "", "there are 2 solutions"},
+		{"several projects", []string{"A.csproj", "B.fsproj"}, "", "there are 2 projects"},
+		{"nothing", []string{"README.md"}, "", "there is no solution or project"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFiles(t, dir, files...)
+			writeFiles(t, dir, tt.files...)
 			opts, err := parseOptions([]string{dir}, io.Discard)
-			if err != nil {
-				t.Fatal(err)
+			if tt.err != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tt.err) || !strings.Contains(err.Error(), "\nhint: ") {
+					t.Fatalf("error = %v, want %q and a hint", err, tt.err)
+				}
+				return
 			}
-			if opts.input != dir {
-				t.Errorf("input = %q, want the directory %q", opts.input, dir)
+			if want := filepath.Join(dir, tt.want); err != nil || opts.input != want {
+				t.Errorf("input = %q, %v; want %q", opts.input, err, want)
 			}
 		})
 	}

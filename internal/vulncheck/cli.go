@@ -23,6 +23,10 @@ const (
 // It writes the result to stdout: the summary and the --fail-on verdict.
 // Progress, warnings and errors go to stderr, and the JSON report only to a file.
 func Run(args []string, stdout, stderr io.Writer) int {
+	stderrStyle, restoreStderr := startColor(stderr)
+	defer restoreStderr()
+	printError := func(err error) { fmt.Fprintln(stderr, "error:", stderrStyle.hints(printable(err.Error()))) }
+
 	opts, err := parseOptions(args, stderr)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
@@ -30,7 +34,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, errUsage):
 		return exitError
 	case err != nil:
-		fmt.Fprintln(stderr, "error:", err)
+		printError(err)
 		return exitError
 	}
 	if opts.version {
@@ -47,8 +51,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Progress is dimmed so that the result stands out; warnings are not.
-	stderrStyle, restoreStderr := startColor(stderr)
-	defer restoreStderr()
 	logf := func(format string, a ...any) {
 		line := printable(fmt.Sprintf(format, a...))
 		if !strings.HasPrefix(line, "warning:") {
@@ -59,13 +61,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	report, scanErr := scan(ctx, opts, logf)
 	if report == nil {
-		fmt.Fprintln(stderr, "error:", stderrStyle.hints(printable(scanErr.Error())))
+		printError(scanErr)
 		return exitError
 	}
 
 	if opts.output != "" {
 		if err := writeReport(report, opts.output); err != nil {
-			fmt.Fprintln(stderr, "error: writing report:", err)
+			printError(fmt.Errorf("writing the report: %w", err))
 			return exitError
 		}
 		logf("report written to %s", opts.output)
@@ -75,7 +77,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	printSummary(stdout, report, !opts.noFixes, style)
 
 	if scanErr != nil {
-		fmt.Fprintln(stderr, "error:", stderrStyle.hints(printable(scanErr.Error())))
+		printError(scanErr)
 		return exitError
 	}
 	if opts.failOn == severityNone {
