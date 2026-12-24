@@ -448,7 +448,7 @@ no Go. Either way works on either CI system.
 # Downloads the release binary and adds its folder to PATH for the next steps.
 - script: |
     mkdir -p $(Agent.TempDirectory)/dotnet-vulncheck
-    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.6.0/dotnet-vulncheck_0.6.0_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
+    curl -fsSL https://github.com/almegdad/dotnet-vulncheck/releases/download/v0.6.1/dotnet-vulncheck_0.6.1_linux_amd64.tar.gz | tar -xz -C $(Agent.TempDirectory)/dotnet-vulncheck
     echo "##vso[task.prependpath]$(Agent.TempDirectory)/dotnet-vulncheck"
   displayName: Install dotnet-vulncheck
 - script: dotnet vulncheck $(Build.SourcesDirectory) --output $(Build.ArtifactStagingDirectory)/vulns.json --fail-on high
@@ -484,7 +484,8 @@ above, or add nuget.org to `auditSources` in NuGet.config (SDK 9 or later).
 
 ## Limitations
 
-- The macOS binaries are built and released, but have not been tested yet.
+- On macOS, the tests run on Apple silicon only. The build for Intel Macs has not been
+  tested.
 - Runtime-specific targets (`net8.0/win-x64`) are ignored; the framework target
   has the same packages for this purpose.
 - .NET 10 and later prune packages the framework already provides, so old
@@ -575,7 +576,7 @@ pwsh testdata/e2e.ps1 -Tool ./dotnet-vulncheck  # end-to-end, needs a .NET SDK
 
 The end-to-end test scans `testdata/sample`, a solution with a project
 reference and a known vulnerable transitive package, and checks the report.
-CI runs it on Linux and Windows with SDK 8, 9, 10 and 11.
+CI runs it on Linux and Windows with SDK 8, 9, 10 and 11, and on macOS with SDK 11.
 
 </details>
 
